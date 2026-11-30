@@ -2174,7 +2174,7 @@ y de ella guarda dos números y nada más (ver [Instalaciones](#instalaciones)).
    autor, cuándo y cada campo antes y después: la configuración deja rastro igual que la evidencia.
 5. Hecho: las [referencias](#referencias) de cada aplicación y recurso (repositorio, copias locales,
    documentación, logs y panel), que declaras tú o un agente y DevHQ solo copia.
-6. Hecho el lector, las lecturas y la puerta, con sus pruebas en Linux (CI) y en Windows; falta la
+6. Hecho, con sus pruebas en Linux (CI) y en Windows, el lector, las lecturas, la puerta y la
    ventana: leer, cuando se lo pides y al abrir la ventana, las
    [copias locales](#copias-locales) de esta estación de trabajo sin ejecutar nada de lo que nombran,
    como evidencia propia: actividad, trabajo que solo existe en una máquina y el commit de HEAD que
