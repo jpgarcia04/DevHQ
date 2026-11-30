@@ -1,0 +1,82 @@
+{
+  "about": "A local copy's reasons in words, from its newest reading: an operation left halfway with its first underscore as a hyphen, only the kinds of changes it had, commits on no remote on HEAD and elsewhere added up, 1001 as 1000+, counts with their noun in the right number and thousands grouped. A copy never read has no reading and no age.",
+  "now": "2026-11-24T12:00:00Z",
+  "entries": [
+    {
+      "kind": "localCopy",
+      "reasons": ["operation", "changes", "unpublished", "stashes"],
+      "reading": {
+        "observedAt": "2026-11-24T11:58:00Z",
+        "operation": "cherry_pick",
+        "changed": 1,
+        "untracked": 1200,
+        "unverifiable": 2,
+        "unpublishedOnHead": 1,
+        "unpublishedElsewhere": 0,
+        "stashes": 1
+      },
+      "says": [
+        "a cherry-pick left halfway",
+        "1 changed file, 1,200 new entries, 2 unverifiable files",
+        "1 commit on no remote",
+        "1 stash"
+      ],
+      "read": "2 min ago"
+    },
+    {
+      "kind": "localCopy",
+      "reasons": ["changes", "unpublished", "stashes"],
+      "reading": {
+        "observedAt": "2026-11-24T09:00:00Z",
+        "operation": null,
+        "changed": 0,
+        "untracked": 1,
+        "unverifiable": 0,
+        "unpublishedOnHead": 2,
+        "unpublishedElsewhere": 3,
+        "stashes": 2
+      },
+      "says": ["1 new entry", "5 commits on no remote", "2 stashes"],
+      "read": "3 hours ago"
+    },
+    {
+      "kind": "localCopy",
+      "reasons": ["unpublished", "old_reading"],
+      "reading": {
+        "observedAt": "2026-11-19T12:00:00Z",
+        "operation": null,
+        "changed": 0,
+        "untracked": 0,
+        "unverifiable": 0,
+        "unpublishedOnHead": 1001,
+        "unpublishedElsewhere": 0,
+        "stashes": 0
+      },
+      "says": ["1000+ commits on no remote", "read more than 3 days ago"],
+      "read": "5 days ago"
+    },
+    {
+      "kind": "localCopy",
+      "reasons": ["not_found"],
+      "reading": {
+        "observedAt": "2026-11-24T11:00:00Z",
+        "operation": null,
+        "changed": null,
+        "untracked": null,
+        "unverifiable": null,
+        "unpublishedOnHead": null,
+        "unpublishedElsewhere": null,
+        "stashes": null
+      },
+      "says": ["not found where declared, or not readable"],
+      "read": "1 hour ago"
+    },
+    {
+      "kind": "localCopy",
+      "reasons": ["never_read"],
+      "reading": null,
+      "says": ["never read on this computer"],
+      "read": null
+    }
+  ]
+}

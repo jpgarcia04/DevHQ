@@ -1,0 +1,69 @@
+{
+  "about": "How long ago a reading was made, at the case's instant: minutes rounded half up (29 s is just now, 30 s is 1 min), then whole hours and whole days rounded down; a reading after the instant says the clock changed.",
+  "now": "2026-11-24T12:00:00Z",
+  "entries": [
+    {
+      "kind": "localCopy",
+      "reasons": [],
+      "reading": { "observedAt": "2026-11-24T11:59:31Z" },
+      "says": [],
+      "read": "just now"
+    },
+    {
+      "kind": "localCopy",
+      "reasons": [],
+      "reading": { "observedAt": "2026-11-24T11:59:30Z" },
+      "says": [],
+      "read": "1 min ago"
+    },
+    {
+      "kind": "localCopy",
+      "reasons": [],
+      "reading": { "observedAt": "2026-11-24T11:00:31Z" },
+      "says": [],
+      "read": "59 min ago"
+    },
+    {
+      "kind": "localCopy",
+      "reasons": [],
+      "reading": { "observedAt": "2026-11-24T11:00:30Z" },
+      "says": [],
+      "read": "1 hour ago"
+    },
+    {
+      "kind": "localCopy",
+      "reasons": [],
+      "reading": { "observedAt": "2026-11-23T12:01:00Z" },
+      "says": [],
+      "read": "23 hours ago"
+    },
+    {
+      "kind": "localCopy",
+      "reasons": [],
+      "reading": { "observedAt": "2026-11-23T12:00:00Z" },
+      "says": [],
+      "read": "1 day ago"
+    },
+    {
+      "kind": "repository",
+      "reasons": [],
+      "reading": { "observedAt": "2026-11-21T11:00:00Z" },
+      "says": [],
+      "read": "3 days ago"
+    },
+    {
+      "kind": "installation",
+      "reasons": [],
+      "reading": { "observedAt": "2026-11-24T12:00:29Z" },
+      "says": [],
+      "read": "just now"
+    },
+    {
+      "kind": "installation",
+      "reasons": [],
+      "reading": { "observedAt": "2026-11-24T12:00:31Z" },
+      "says": [],
+      "read": "after now, by this computer's clock"
+    }
+  ]
+}

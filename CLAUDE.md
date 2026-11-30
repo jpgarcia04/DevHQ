@@ -243,6 +243,10 @@ finishes, and a failure is the next fix. If it did not finish, run the workflow 
   installations and repositories on GitHub say is waiting: `src/features/inventory/pending-contract.test.ts` and
   `src-tauri/src/pending.rs` (for `attention` in the agent gate) rank its cases. It is not health
   and never touches `contract/attention/`.
+- `contract/pending-text/` holds invented readings and the words both sides give them (`says`, how
+  long ago it was `read`): `src/features/inventory/pending-text-contract.test.ts` and
+  `src-tauri/src/pending/text.rs`, so the gate's `pendingWork` says exactly what Overview says.
+  Change a sentence on both sides and in the cases together.
 - Tauri runs a synchronous command on the thread that received the request: the main thread,
   which has no Tokio runtime. A command that spawns a task or waits must be `async`.
 
