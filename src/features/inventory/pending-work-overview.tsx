@@ -1,116 +1,19 @@
 import { useState } from 'react'
 import { subjectsOf } from '@/domain/evidence'
 import { counted } from '@/shared/count'
-import { relativeTime } from '@/shared/time'
 import { MachineName } from './copy-readings'
 import { SubjectLink } from './evidence'
 import { declaredVersion } from './installations'
 import { Button } from '@/components/ui/button'
-import type {
-  GithubRead,
-  GithubRepository,
-  Installation,
-  InstallationsRead,
-  InventorySnapshot,
-  LocalCopy,
-  ReadOutcome,
-} from './inventory-api'
+import type { GithubRead, InstallationsRead, ReadOutcome } from './inventory-api'
 import { useInventory } from './inventory-context'
 import type { OpeningGithub, OpeningRead } from './inventory-context'
-import { unpublishedText } from './local-copies'
-import {
-  failedConclusions,
-  oldReadingMs,
-  pendingWorkOf,
-  waitingMs,
-  type PendingItem,
-  type PendingReason,
-} from './pending'
+import { oldReadingMs, pendingWorkOf, waitingMs, type PendingItem } from './pending'
+import { pendingTexts, readAgo } from './pending-text'
 
 const day = 24 * 60 * 60 * 1000
 const oldReadingDays = oldReadingMs / day
 const waitingDays = waitingMs / day
-
-/** Names in a short list: «CI», «CI and Lint», «CI, Lint and Deploy». */
-function listed(names: string[]) {
-  return names.length < 2
-    ? (names[0] ?? '')
-    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-}
-
-/** What a repository's reading says for one reason. */
-function repositoryText(reason: PendingReason, repository: GithubRepository | undefined) {
-  const reading = repository?.latest
-  switch (reason) {
-    case 'main_failing': {
-      const failed = (reading?.workflows ?? []).filter((run) =>
-        failedConclusions.includes(run.conclusion),
-      )
-      return `${listed(failed.map((run) => run.workflow))} did not pass on ${reading?.defaultBranch ?? 'the default branch'}`
-    }
-    case 'pr_waiting': {
-      const readAt = reading ? Date.parse(reading.observedAt) : 0
-      const waiting = (reading?.pullRequests ?? []).filter(
-        (pull) => readAt - Date.parse(pull.updatedAt) > waitingMs,
-      )
-      const drafts = waiting.filter((pull) => pull.draft).length
-      return `${counted(waiting.length, 'pull request')} unchanged for more than ${counted(waitingDays, 'day')} (${listed(waiting.map((pull) => `#${pull.number}`))})${drafts ? `, ${counted(drafts, 'draft')} among them` : ''}`
-    }
-    case 'not_found':
-      return `not read: ${reading?.detail?.replace(/\.$/, '') ?? 'GitHub did not answer'}`
-    case 'never_read':
-      return 'never read on GitHub'
-    case 'old_reading':
-      return `read more than ${counted(oldReadingDays, 'day')} ago`
-    default:
-      return reason
-  }
-}
-
-/** One reason in a few words, from the reading it rests on. */
-function reasonText(
-  reason: PendingReason,
-  snapshot: InventorySnapshot,
-  copy: LocalCopy | undefined,
-  installation: Installation | undefined,
-) {
-  const reading = copy?.latest
-  switch (reason) {
-    case 'operation':
-      return `a ${reading?.operation?.replace('_', '-') ?? 'git operation'} left halfway`
-    case 'changes':
-      return [
-        reading?.changed ? counted(reading.changed, 'changed file') : '',
-        reading?.untracked ? counted(reading.untracked, 'new entry', 'new entries') : '',
-        reading?.unverifiable ? counted(reading.unverifiable, 'unverifiable file') : '',
-      ]
-        .filter(Boolean)
-        .join(', ')
-    case 'unpublished': {
-      const commits = (reading?.unpublishedOnHead ?? 0) + (reading?.unpublishedElsewhere ?? 0)
-      return `${unpublishedText(commits)} ${commits === 1 ? 'commit' : 'commits'} on no remote`
-    }
-    case 'stashes':
-      return counted(reading?.stashes ?? 0, 'stash', 'stashes')
-    case 'version_differs':
-      return `the file declared ${installation?.latest?.productVersion ?? 'a version'}, the inventory ${
-        installation ? (declaredVersion(snapshot, installation) ?? 'none') : 'another'
-      }`
-    case 'not_installed':
-      return installation?.againstCopy?.state === 'newer_commits'
-        ? 'the local copy held a commit newer than the installed file'
-        : `the installed build is commit ${installation?.againstCopy?.installedCommit?.slice(0, 12) ?? 'unknown'}, the local copy's HEAD was ${installation?.againstCopy?.copyHead?.slice(0, 12) ?? 'unknown'}`
-    case 'main_failing':
-    case 'pr_waiting':
-      return reason
-    case 'not_found':
-      return 'not found where declared, or not readable'
-    case 'never_read':
-      return 'never read on this computer'
-    case 'old_reading':
-      return `read more than ${counted(oldReadingDays, 'day')} ago`
-  }
-}
 
 function RepositoryRow({ item }: { item: PendingItem }) {
   const { snapshot, now } = useInventory()
@@ -118,7 +21,7 @@ function RepositoryRow({ item }: { item: PendingItem }) {
     (each) => each.referenceId === item.referenceId,
   )
   const reading = repository?.latest
-  const reasons = item.reasons.map((reason) => repositoryText(reason, repository))
+  const reasons = pendingTexts({ kind: item.kind, reasons: item.reasons, reading: reading ?? null })
   return (
     <li className="space-y-0.5 px-4 py-3">
       <p className="flex flex-wrap items-center gap-x-2">
@@ -135,7 +38,7 @@ function RepositoryRow({ item }: { item: PendingItem }) {
       </p>
       {reading && (
         <p className="text-[11px] text-muted-foreground">
-          Read on GitHub {relativeTime(reading.observedAt, now).toLowerCase()}
+          Read on GitHub {readAgo(reading.observedAt, now)}
           {reading.agent ? `, asked by ${reading.agent}` : ''}
           {repository?.movedSinceRead ? `, when the reference named ${reading.repository}` : ''}
         </p>
@@ -158,7 +61,13 @@ function PendingRow({ item }: { item: PendingItem }) {
       : undefined
   const declared = copy ?? installation
   const reading = copy?.latest ?? installation?.latest
-  const reasons = item.reasons.map((reason) => reasonText(reason, snapshot, copy, installation))
+  const reasons = pendingTexts({
+    kind: item.kind,
+    reasons: item.reasons,
+    reading: reading ?? null,
+    declaredVersion: installation ? declaredVersion(snapshot, installation) : null,
+    againstCopy: installation?.againstCopy,
+  })
   return (
     <li className="space-y-0.5 px-4 py-3">
       <p className="flex flex-wrap items-center gap-x-2">
@@ -181,7 +90,7 @@ function PendingRow({ item }: { item: PendingItem }) {
       </p>
       {reading && (
         <p className="text-[11px] text-muted-foreground">
-          Read {relativeTime(reading.observedAt, now).toLowerCase()}
+          Read {readAgo(reading.observedAt, now)}
           {reading.agent ? `, asked by ${reading.agent}` : ''}
         </p>
       )}

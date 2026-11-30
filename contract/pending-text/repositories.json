@@ -1,0 +1,82 @@
+{
+  "about": "A repository's reasons in words: the workflows whose newest run did not pass (failure, timed out or could not start, never success, cancelled or neutral) on the default branch it declared; the pull requests unchanged for more than seven days when it was read (exactly seven, not yet), with how many are drafts; why GitHub was not read, without its last full stop; never read on GitHub; read long ago.",
+  "now": "2026-11-24T12:00:00Z",
+  "entries": [
+    {
+      "kind": "repository",
+      "reasons": ["main_failing", "pr_waiting"],
+      "reading": {
+        "observedAt": "2026-11-24T10:00:00Z",
+        "detail": null,
+        "defaultBranch": "main",
+        "workflows": [
+          { "workflow": "CI", "conclusion": "failure" },
+          { "workflow": "Lint", "conclusion": "success" },
+          { "workflow": "Release", "conclusion": "timed_out" },
+          { "workflow": "Pages", "conclusion": "neutral" },
+          { "workflow": "Windows", "conclusion": "startup_failure" }
+        ],
+        "pullRequests": [
+          { "number": 7, "updatedAt": "2026-11-10T10:00:00Z", "draft": false },
+          { "number": 9, "updatedAt": "2026-11-17T09:59:59Z", "draft": true },
+          { "number": 11, "updatedAt": "2026-11-17T10:00:00Z", "draft": true },
+          { "number": 12, "updatedAt": "2026-11-23T10:00:00Z", "draft": false }
+        ]
+      },
+      "says": [
+        "CI, Release and Windows did not pass on main",
+        "2 pull requests unchanged for more than 7 days (#7 and #9), 1 draft among them"
+      ],
+      "read": "2 hours ago"
+    },
+    {
+      "kind": "repository",
+      "reasons": ["main_failing", "pr_waiting"],
+      "reading": {
+        "observedAt": "2026-11-24T11:00:00Z",
+        "detail": null,
+        "defaultBranch": null,
+        "workflows": [{ "workflow": "CI", "conclusion": "failure" }],
+        "pullRequests": [{ "number": 3, "updatedAt": "2026-11-01T00:00:00Z", "draft": false }]
+      },
+      "says": [
+        "CI did not pass on the default branch",
+        "1 pull request unchanged for more than 7 days (#3)"
+      ],
+      "read": "1 hour ago"
+    },
+    {
+      "kind": "repository",
+      "reasons": ["not_found"],
+      "reading": {
+        "observedAt": "2026-11-24T11:30:00Z",
+        "detail": "GitHub refused the token (401).",
+        "defaultBranch": null,
+        "workflows": null,
+        "pullRequests": null
+      },
+      "says": ["not read: GitHub refused the token (401)"],
+      "read": "30 min ago"
+    },
+    {
+      "kind": "repository",
+      "reasons": ["not_found", "old_reading"],
+      "reading": {
+        "observedAt": "2026-11-20T12:00:00Z",
+        "detail": null,
+        "defaultBranch": null,
+        "workflows": null,
+        "pullRequests": null
+      },
+      "says": ["not read: GitHub did not answer", "read more than 3 days ago"],
+      "read": "4 days ago"
+    },
+    {
+      "kind": "repository",
+      "reasons": ["never_read"],
+      "reading": null,
+      "says": ["never read on GitHub"],
+      "read": null
+    }
+  ]
+}

@@ -25,6 +25,8 @@
 //!   repositories, each in theirs.
 //! - Systems of archived applications are left out, as from Read all.
 
+pub mod text;
+
 use crate::github::readings::GithubRepository;
 use crate::installations::readings::Installation;
 use crate::inventory::ApiError;

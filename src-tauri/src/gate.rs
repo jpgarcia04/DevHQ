@@ -21,7 +21,7 @@ use crate::inventory::{self, ApiError, Inventory};
 use crate::local_copies::readings::{self, LocalCopy};
 use crate::local_copies::Reader;
 use crate::location;
-use crate::pending;
+use crate::pending::{self, text::TextFacts};
 use crate::records::{self, Subject};
 use crate::references::Reference;
 use crate::workstation::{Computer, ThisWorkstation};
@@ -503,8 +503,9 @@ impl Session {
         .to_owned();
         if pending_count > 0 {
             meaning.push_str(&format!(
-                " Apart from health, `pendingWork` lists {pending_count} {} in local copies, installations and repositories on GitHub, most urgent first: say {} too.",
+                " Apart from health, `pendingWork` lists {pending_count} {} in local copies, installations and repositories on GitHub, most urgent first: say {}, as `pendingWork.lines` words {}, with how long ago it was read; never compute an age from the times.",
                 if pending_count == 1 { "thing waiting" } else { "things waiting" },
+                if pending_count == 1 { "it" } else { "them" },
                 if pending_count == 1 { "it" } else { "them" },
             ));
         }
@@ -706,6 +707,16 @@ impl Names {
                 }))
                 .collect(),
         )
+    }
+
+    /// A system's name, or its id when the inventory names nothing by it.
+    fn name(&self, subject: &Subject) -> String {
+        self.0
+            .get(subject)
+            .cloned()
+            .unwrap_or_else(|| match subject {
+                Subject::Application { id } | Subject::Resource { id } => id.clone(),
+            })
     }
 
     fn system(&self, subject: &Subject) -> Value {
@@ -986,6 +997,43 @@ fn installations_overview(inventory: &Inventory, names: &Names, this: Option<&st
     })
 }
 
+/// The version an application declares in the inventory; None for a resource or none declared.
+fn declared_version(inventory: &Inventory, subject: &Subject) -> Option<String> {
+    match subject {
+        Subject::Application { id } => inventory
+            .applications
+            .iter()
+            .find(|application| &application.id == id)
+            .and_then(|application| application.version.clone()),
+        Subject::Resource { .. } => None,
+    }
+}
+
+/// An item's reasons in words and how long ago its reading was made, as Overview says them.
+fn in_words(facts: Option<TextFacts>, now: i64) -> (Vec<String>, Option<String>) {
+    facts.map_or_else(
+        || (Vec::new(), None),
+        |facts| {
+            let read = facts
+                .reading
+                .as_ref()
+                .and_then(|reading| pending::text::read_ago(&reading.observed_at, now));
+            (pending::text::says(&facts), read)
+        },
+    )
+}
+
+/// One pending item in one sentence an agent can repeat as it is: «Shop, local copy on Laptop
+/// (C:\shop): 3 changed files; 2 commits on no remote. Read 2 min ago.»
+fn line(system: &str, what: &str, says: &[String], read: Option<String>) -> String {
+    let mut line = format!("{system}, {what}: {}.", says.join("; "));
+    if let Some(read) = read {
+        line.push(' ');
+        line.push_str(&read);
+    }
+    line
+}
+
 /// The work the readings of local copies, installations and repositories on GitHub say is
 /// waiting, ranked (see
 /// `pending`), beside «what needs my attention?» and never in its ranking: it is not health.
@@ -1009,24 +1057,41 @@ fn pending_work(
         .iter()
         .map(Into::into)
         .collect();
+    let mut lines = Vec::new();
     let items = pending::assess(&copies, &installations, &repositories, this, &archived, now)?
         .into_iter()
         .map(|item| {
+            let system = names.name(&item.subject);
             if item.kind == "repository" {
                 let repository = inventory
                     .github_repositories
                     .iter()
                     .find(|repository| repository.reference_id == item.reference_id);
+                let facts = repository
+                    .map(|repository| TextFacts::of_repository(repository, &item.reasons));
+                let (says, read) = in_words(facts, now);
+                lines.push(line(
+                    &system,
+                    &format!(
+                        "repository on GitHub ({})",
+                        repository.map_or("", |repository| repository.repository.as_str())
+                    ),
+                    &says,
+                    read.as_deref()
+                        .map(|read| format!("Read on GitHub {read}.")),
+                ));
                 return json!({
                     "kind": item.kind,
                     "reasons": item.reasons,
+                    "says": says,
+                    "read": read,
                     "system": names.system(&item.subject),
                     "referenceId": item.reference_id,
                     "repository": repository.map(|repository| repository.repository.clone()),
                     "reading": repository.and_then(|repository| repository.latest.as_ref()),
                 });
             }
-            let (path, machine, reading) = if item.kind == "localCopy" {
+            let (path, machine, reading, facts) = if item.kind == "localCopy" {
                 let copy = inventory
                     .local_copies
                     .iter()
@@ -1035,6 +1100,7 @@ fn pending_work(
                     copy.map(|copy| copy.path.clone()),
                     copy.map(|copy| copy.machine_id.clone()),
                     json!(copy.and_then(|copy| copy.latest.as_ref())),
+                    copy.map(|copy| TextFacts::of_copy(copy, &item.reasons)),
                 )
             } else {
                 let installation = inventory
@@ -1045,11 +1111,39 @@ fn pending_work(
                     installation.map(|installation| installation.path.clone()),
                     installation.map(|installation| installation.machine_id.clone()),
                     json!(installation.and_then(|installation| installation.latest.as_ref())),
+                    installation.map(|installation| {
+                        TextFacts::of_installation(
+                            installation,
+                            declared_version(inventory, &installation.subject),
+                            &item.reasons,
+                        )
+                    }),
                 )
             };
+            let (says, read) = in_words(facts, now);
+            let machine_name = machine
+                .clone()
+                .map(|id| names.name(&Subject::Resource { id }))
+                .unwrap_or_default();
+            lines.push(line(
+                &system,
+                &format!(
+                    "{} on {machine_name} ({})",
+                    if item.kind == "localCopy" {
+                        "local copy"
+                    } else {
+                        "installation"
+                    },
+                    path.as_deref().unwrap_or("")
+                ),
+                &says,
+                read.as_deref().map(|read| format!("Read {read}.")),
+            ));
             json!({
                 "kind": item.kind,
                 "reasons": item.reasons,
+                "says": says,
+                "read": read,
                 "system": names.system(&item.subject),
                 "referenceId": item.reference_id,
                 "path": path,
@@ -1059,10 +1153,11 @@ fn pending_work(
         })
         .collect::<Vec<_>>();
     Ok(json!({
+        "lines": lines,
         "items": items,
         "oldReadingAfterHours": pending::OLD_READING_MS / 3_600_000,
         "waitingAfterDays": pending::WAITING_MS / 86_400_000,
-        "note": "Not health, and never in `items` or `status`: what each local copy or installed executable held, or what GitHub said of each repository, when it was last read (`reading.observedAt`), which may no longer be so, most urgent first. Reasons, most urgent first: `main_failing` (the newest run that concluded something of a workflow on the repository's default branch failed, timed out or could not start; see `reading.workflows`), `operation` (a merge, rebase or similar left halfway), `changes` (changed, new or unverifiable files), `unpublished` (commits on no remote), `stashes`, `pr_waiting` (an open pull request had not changed for more than `waitingAfterDays` days when the repository was read, drafts included; see `reading.pullRequests`), `version_differs` (the installed file declared another version than its application), `not_installed` (the installed build is not what a local copy of the same system on the same machine held: another commit than HEAD, or, when the file declares no commit, a commit dated after it, which may or may not be in it; see `againstCopy` in the installation), `not_found` (not where declared, or not readable; for a repository, GitHub refused the token or did not answer, see `reading.detail`), `never_read` (on this workstation; a repository, wherever), `old_reading` (read on this workstation, or a repository read anywhere, more than `oldReadingAfterHours` hours ago). DevHQ reads this workstation's copies and installations, and the repositories on GitHub when a token is kept, when its window opens and when the person asks, never in the background. The gate never reads GitHub: it cannot reach the token. So say how old a reading is.",
+        "note": "Not health, and never in `items` or `status`: what each local copy or installed executable held, or what GitHub said of each repository, when it was last read (`reading.observedAt`), which may no longer be so, most urgent first. Reasons, most urgent first: `main_failing` (the newest run that concluded something of a workflow on the repository's default branch failed, timed out or could not start; see `reading.workflows`), `operation` (a merge, rebase or similar left halfway), `changes` (changed, new or unverifiable files), `unpublished` (commits on no remote), `stashes`, `pr_waiting` (an open pull request had not changed for more than `waitingAfterDays` days when the repository was read, drafts included; see `reading.pullRequests`), `version_differs` (the installed file declared another version than its application), `not_installed` (the installed build is not what a local copy of the same system on the same machine held: another commit than HEAD, or, when the file declares no commit, a commit dated after it, which may or may not be in it; see `againstCopy` in the installation), `not_found` (not where declared, or not readable; for a repository, GitHub refused the token or did not answer, see `reading.detail`), `never_read` (on this workstation; a repository, wherever), `old_reading` (read on this workstation, or a repository read anywhere, more than `oldReadingAfterHours` hours ago). DevHQ reads this workstation's copies and installations, and the repositories on GitHub when a token is kept, when its window opens and when the person asks, never in the background. The gate never reads GitHub: it cannot reach the token. `lines` says each item in one sentence, in this order, and each item's `says` its reasons in words and `read` how long before `now` it was read, as Overview says them: repeat those, never translate a reason code or compute an age yourself.",
     }))
 }
 
@@ -1280,7 +1375,7 @@ fn read_tools() -> Vec<Value> {
         read_only(
             "attention",
             "What needs attention",
-            "«What needs my attention?», ranked as DevHQ's Overview ranks it: active incidents and problem evidence, most urgent first, plus coverage (current, expired, never observed) and the systems nothing supervises. An empty list is only reassuring when status is `covered`. Beside it, unranked and not health, `localCopies`: the copies whose last reading held work that existed only there, the ones not found, and the ones on this workstation never read. And `installations`, unranked and not health either: the installed executables whose file declared another version than their application declares, the ones not found, and the ones on this workstation never read. And `pendingWork`, not health either but ranked: each copy, installation or repository on GitHub whose last reading says work is waiting (a default branch whose checks did not pass, an operation halfway, changes, unpublished commits, stashes, a pull request waiting for days, another version, not found), or that was never read or read long ago, most urgent first, with every reason. The window reads GitHub; the gate only shows what it read.",
+            "«What needs my attention?», ranked as DevHQ's Overview ranks it: active incidents and problem evidence, most urgent first, plus coverage (current, expired, never observed) and the systems nothing supervises. An empty list is only reassuring when status is `covered`. Beside it, unranked and not health, `localCopies`: the copies whose last reading held work that existed only there, the ones not found, and the ones on this workstation never read. And `installations`, unranked and not health either: the installed executables whose file declared another version than their application declares, the ones not found, and the ones on this workstation never read. And `pendingWork`, not health either but ranked: each copy, installation or repository on GitHub whose last reading says work is waiting (a default branch whose checks did not pass, an operation halfway, changes, unpublished commits, stashes, a pull request waiting for days, another version, not found), or that was never read or read long ago, most urgent first, with every reason, each in words (`says`), how long ago it was read (`read`) and the whole item in one sentence (`lines`), as Overview says them. The window reads GitHub; the gate only shows what it read.",
             json!({}),
             &[],
         ),
@@ -2348,6 +2443,23 @@ mod tests {
         assert_eq!(pending["reasons"], json!(["main_failing", "pr_waiting"]));
         assert_eq!(pending["reading"]["workflows"][0]["conclusion"], "failure");
         assert_eq!(attention["pendingWork"]["waitingAfterDays"], 7);
+        // In words, as Overview says them, so that an agent repeats rather than decodes.
+        assert!(pending["says"][0]
+            .as_str()
+            .unwrap()
+            .ends_with("did not pass on main"));
+        assert!(pending["says"][1]
+            .as_str()
+            .unwrap()
+            .starts_with("1 pull request unchanged for more than 7 days"));
+        assert_eq!(pending["read"], "just now");
+        let line = attention["pendingWork"]["lines"][0].as_str().unwrap();
+        assert!(
+            line.starts_with(
+                "Storefront, repository on GitHub (https://github.com/ana-ruiz/shop): "
+            ) && line.ends_with(". Read on GitHub just now."),
+            "{line}"
+        );
         assert!(attention["meaning"]
             .as_str()
             .unwrap()
@@ -3120,6 +3232,20 @@ mod tests {
         assert_eq!(pending["machine"]["name"], "Laptop");
         assert!(pending["reading"]["observedAt"].is_string());
         assert!(!pending["reasons"].as_array().unwrap().is_empty());
+        assert_eq!(
+            pending["says"].as_array().unwrap().len(),
+            pending["reasons"].as_array().unwrap().len()
+        );
+        assert_eq!(pending["read"], "just now");
+        let line = attention["pendingWork"]["lines"][0].as_str().unwrap();
+        assert!(
+            line.starts_with("Shop, local copy on Laptop (") && line.ends_with(". Read just now."),
+            "{line}"
+        );
+        assert!(attention["meaning"]
+            .as_str()
+            .unwrap()
+            .contains("as `pendingWork.lines` words it"));
         assert!(attention["meaning"]
             .as_str()
             .unwrap()
@@ -3259,6 +3385,18 @@ mod tests {
         assert_eq!(
             (pending["kind"].as_str(), pending["reasons"].clone()),
             (Some("installation"), json!(["version_differs"]))
+        );
+        assert_eq!(
+            pending["says"],
+            json!(["the file declared 2.1.0+3f9c2ab, the inventory 2.0"])
+        );
+        let line = attention["pendingWork"]["lines"][0].as_str().unwrap();
+        assert!(
+            line.starts_with("Shop, installation on Laptop (")
+                && line.ends_with(
+                    "): the file declared 2.1.0+3f9c2ab, the inventory 2.0. Read just now."
+                ),
+            "{line}"
         );
         assert_eq!(
             attention["installations"]["neverReadOnThisWorkstation"],

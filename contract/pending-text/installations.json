@@ -1,0 +1,41 @@
+{
+  "about": "An installation's reasons in words: the version its file declared beside the one its application declares (none when it declares none), and an installed build that is not what the local copy held, by the first twelve characters of each commit, or a newer commit in the copy when the file declares none.",
+  "now": "2026-11-24T12:00:00Z",
+  "entries": [
+    {
+      "kind": "installation",
+      "reasons": ["version_differs", "not_installed"],
+      "reading": { "observedAt": "2026-11-24T11:59:31Z", "productVersion": "1.5.0+3f9c2ab45d61e0" },
+      "declaredVersion": "1.4.0",
+      "againstCopy": {
+        "state": "other_commit",
+        "installedCommit": "3f9c2ab45d61e0",
+        "copyHead": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "says": [
+        "the file declared 1.5.0+3f9c2ab45d61e0, the inventory 1.4.0",
+        "the installed build is commit 3f9c2ab45d61, the local copy's HEAD was a1b2c3d4e5f6"
+      ],
+      "read": "just now"
+    },
+    {
+      "kind": "installation",
+      "reasons": ["version_differs", "not_installed"],
+      "reading": { "observedAt": "2026-11-23T12:00:00Z", "productVersion": "2.0.0" },
+      "declaredVersion": null,
+      "againstCopy": { "state": "newer_commits", "installedCommit": null, "copyHead": "a1b2c3" },
+      "says": [
+        "the file declared 2.0.0, the inventory none",
+        "the local copy held a commit newer than the installed file"
+      ],
+      "read": "1 day ago"
+    },
+    {
+      "kind": "installation",
+      "reasons": ["not_found", "old_reading"],
+      "reading": { "observedAt": "2026-11-20T11:00:00Z", "productVersion": null },
+      "says": ["not found where declared, or not readable", "read more than 3 days ago"],
+      "read": "4 days ago"
+    }
+  ]
+}

@@ -14,7 +14,7 @@ en las caminatas) queda en la historia de git de esta nota y en
 
 ## Dónde está `main`
 
-Versión 0.2.4, esquema v15. Desde octubre entraron, además de lo de entonces, la actualización
+Versión 0.2.5, esquema v15. Desde octubre entraron, además de lo de entonces, la actualización
 explícita de un inventario antiguo con su respaldo verificado, los datos de desarrollo separados
 de los de uso, los datos fuera de AppData
 ([#22](https://github.com/jpgarcia04/DevHQ/pull/22)), las instalaciones (v14,
@@ -25,15 +25,20 @@ en Overview y en `attention` ([#32](https://github.com/jpgarcia04/DevHQ/pull/32)
 [#33](https://github.com/jpgarcia04/DevHQ/pull/33)), el token de GitHub de solo lectura en el almacén
 del sistema y la lectura de los repositorios en GitHub (v15,
 [#35](https://github.com/jpgarcia04/DevHQ/pull/35),
-[#36](https://github.com/jpgarcia04/DevHQ/pull/36)). Lo que hace cada cosa está en la
-especificación; el orden, en su «Evolución prevista».
+[#36](https://github.com/jpgarcia04/DevHQ/pull/36)). En la 0.2.5, la puerta da el trabajo pendiente
+también en palabras (`says`, `read` y `lines`), las mismas de Overview, porque un modelo local que
+leía solo los códigos y las horas confundía los motivos e inventaba antigüedades. Lo que hace cada
+cosa está en la especificación; el orden, en su «Evolución prevista».
 
 ## Qué hacer, en orden
 
 1. **Decidir la próxima prioridad**, contrastando DevHQ tal como está con
    [docs/vision.md](vision.md) y sus preguntas. La especificación apunta como siguiente el historial
    de las lecturas de GitHub en la ventana, automatizaciones con resultado e historial, y evidencias
-   contextualizadas («Evolución prevista», paso 9), pero ninguna está elegida.
+   contextualizadas («Evolución prevista», paso 9), pero ninguna está elegida. Quedó propuesta, sin
+   prueba todavía, otra: decir qué se fusionó en la rama principal en GitHub y no está instalado; como
+   la lectura de GitHub, empezaría por una prueba a mano que diga si sirve, y pediría añadir
+   `Contents` de solo lectura al token.
 2. **Una propuesta, no decidida: abrir una referencia, si la persona lo quiere**, solo como
    subproducto: un comando Rust `open_reference(id)` que lee la referencia de SQLite y abre en el
    navegador solo URL http(s); la ventana nunca pasa una URL y el WebView no gana plugin ni permiso.
