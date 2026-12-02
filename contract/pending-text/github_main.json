@@ -1,0 +1,79 @@
+{
+  "about": "What the default branch on GitHub had after a copy or an installed build, in words: how many commits, «at least» when DevHQ may not have read them all, after the build when its file declared a commit and newer than the file when it did not. The branch is named as GitHub declared it.",
+  "now": "2026-12-01T12:00:00Z",
+  "entries": [
+    {
+      "kind": "localCopy",
+      "reasons": ["changes", "main_ahead"],
+      "reading": {
+        "observedAt": "2026-12-01T11:58:00Z",
+        "changed": 2,
+        "untracked": 0,
+        "unverifiable": 0
+      },
+      "againstMain": {
+        "state": "behind",
+        "commits": 3,
+        "atLeast": false,
+        "branch": "main"
+      },
+      "says": ["2 changed files", "main on GitHub had 3 commits it did not have"],
+      "read": "2 min ago"
+    },
+    {
+      "kind": "localCopy",
+      "reasons": ["main_ahead"],
+      "reading": {
+        "observedAt": "2026-12-01T09:00:00Z"
+      },
+      "againstMain": {
+        "state": "behind",
+        "commits": 1,
+        "atLeast": true,
+        "branch": "trunk"
+      },
+      "says": ["trunk on GitHub had at least 1 commit it did not have"],
+      "read": "3 hours ago"
+    },
+    {
+      "kind": "installation",
+      "reasons": ["main_ahead"],
+      "reading": {
+        "observedAt": "2026-12-01T11:00:00Z",
+        "productVersion": "0.2.5+f828fb0a1b2c"
+      },
+      "againstMain": {
+        "state": "behind",
+        "commits": 12,
+        "atLeast": false,
+        "branch": "main"
+      },
+      "says": ["main on GitHub had 12 commits after the installed build"],
+      "read": "1 hour ago"
+    },
+    {
+      "kind": "installation",
+      "reasons": ["not_installed", "main_ahead"],
+      "reading": {
+        "observedAt": "2026-11-30T12:00:00Z",
+        "productVersion": "0.0.6"
+      },
+      "againstCopy": {
+        "state": "newer_commits",
+        "installedCommit": null,
+        "copyHead": "a1b2c3"
+      },
+      "againstMain": {
+        "state": "newer_commits",
+        "commits": 100,
+        "atLeast": true,
+        "branch": "main"
+      },
+      "says": [
+        "the local copy held a commit newer than the installed file",
+        "main on GitHub had at least 100 commits newer than the installed file"
+      ],
+      "read": "1 day ago"
+    }
+  ]
+}

@@ -67,7 +67,14 @@ function PendingRow({ item }: { item: PendingItem }) {
     reading: reading ?? null,
     declaredVersion: installation ? declaredVersion(snapshot, installation) : null,
     againstCopy: installation?.againstCopy,
+    againstMain: declared?.againstMain,
   })
+  // What `main_ahead` rests on besides this reading: the reading of the repository on GitHub.
+  const onGithub = item.reasons.includes('main_ahead')
+    ? snapshot.githubRepositories.find(
+        (each) => each.latest?.id === declared?.againstMain?.githubReadingId,
+      )?.latest
+    : undefined
   return (
     <li className="space-y-0.5 px-4 py-3">
       <p className="flex flex-wrap items-center gap-x-2">
@@ -92,6 +99,7 @@ function PendingRow({ item }: { item: PendingItem }) {
         <p className="text-[11px] text-muted-foreground">
           Read {readAgo(reading.observedAt, now)}
           {reading.agent ? `, asked by ${reading.agent}` : ''}
+          {onGithub ? `; compared with GitHub as read ${readAgo(onGithub.observedAt, now)}` : ''}
         </p>
       )}
     </li>

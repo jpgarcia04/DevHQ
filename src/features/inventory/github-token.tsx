@@ -72,9 +72,9 @@ export function GithubTokenSettings() {
       <p className="mt-3 text-xs leading-6 text-muted-foreground">
         On GitHub, create a fine-grained token (Settings › Developer settings › Personal access
         tokens › Fine-grained tokens) with access to only the repositories DevHQ should read, and
-        read-only access to Metadata, Actions and Pull requests: with it, nothing can be changed.
-        DevHQ hands it to {where} and never shows it again. It never goes into the inventory, a
-        backup or the agent gate.
+        read-only access to Metadata, Actions, Pull requests and Contents (for the newest commits of
+        the default branch): with it, nothing can be changed. DevHQ hands it to {where} and never
+        shows it again. It never goes into the inventory, a backup or the agent gate.
         {token?.store === 'linux_session_keyring' &&
           ' There it lasts until you log out or the computer restarts.'}
       </p>

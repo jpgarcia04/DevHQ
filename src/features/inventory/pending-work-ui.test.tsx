@@ -100,6 +100,7 @@ const shopCopy: LocalCopy = {
   movedSinceRead: false,
   repository: 'matches',
   localWork: true,
+  againstMain: null,
 }
 // Never read, on this computer.
 const shopSpare: LocalCopy = {
@@ -120,6 +121,7 @@ const notesInstalled: Installation = {
   version: 'differs',
   build: { sameSince: minutesFromNow(-30), readings: 1, previous: null, complete: true },
   againstCopy: null,
+  againstMain: null,
 }
 
 // Read on GitHub an hour ago: CI failing on main, a draft unchanged for ten days and a change
@@ -175,6 +177,10 @@ const shopOnGithub: GithubRepository = {
       },
     ],
     pullRequestsMore: false,
+    newestCommit: { commit: 'a'.repeat(40), committedAt: minutesFromNow(-120) },
+    commitsKept: 12,
+    commitsMore: false,
+    commitsDetail: null,
   },
   movedSinceRead: false,
 }
@@ -294,6 +300,56 @@ describe('Pending work in Overview', () => {
         "The installed build is commit 3f9c2ab, the local copy's HEAD was 9b8a7c6d5e4f",
       ),
     ).toBeInTheDocument()
+  })
+
+  it('says what the default branch on GitHub had after a copy and an installed build', () => {
+    const onGithub = {
+      ...shopOnGithub,
+      subject: notes,
+      referenceId: 'notes-repo',
+      latest: { ...shopOnGithub.latest!, workflows: [], pullRequests: [] },
+    }
+    const against = {
+      repositoryReferenceId: 'notes-repo',
+      githubReadingId: 'github-1',
+      branch: 'main',
+      newestCommit: 'a'.repeat(40),
+      comparedCommit: null,
+      atLeast: false,
+    }
+    renderWith(
+      inventoryContext({
+        snapshot: {
+          ...snapshot,
+          localCopies: [
+            {
+              ...shopCopy,
+              latest: copyReading({ unpublishedOnHead: 0, unpublishedElsewhere: 0 }),
+              againstMain: { ...against, state: 'behind', commits: 3 },
+            },
+          ],
+          installations: [
+            {
+              ...notesInstalled,
+              version: 'matches',
+              againstMain: { ...against, state: 'newer_commits', commits: 100, atLeast: true },
+            },
+          ],
+          githubRepositories: [onGithub],
+        },
+        thisWorkstation: laptop,
+        now: testNow,
+      }),
+      <PendingWorkOverview />,
+    )
+    const rows = within(screen.getByRole('region', { name: /Pending work/ })).getAllByRole(
+      'listitem',
+    )
+    expect(rows[0]).toHaveTextContent('Main on GitHub had 3 commits it did not have')
+    expect(rows[0]).toHaveTextContent('compared with GitHub as read 1 hour ago')
+    expect(rows[1]).toHaveTextContent(
+      'Main on GitHub had at least 100 commits newer than the installed file',
+    )
   })
 
   it('says a reading older than three days is worth renewing, with what it held', () => {

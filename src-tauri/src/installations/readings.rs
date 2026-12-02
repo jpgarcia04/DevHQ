@@ -180,6 +180,10 @@ pub struct Installation {
     /// machine held at its newest reading. None when there is nothing to compare: the file or no
     /// such copy was read.
     pub against_copy: Option<AgainstCopy>,
+    /// What the default branch on GitHub held that the installed build did not, at the newest
+    /// reading of each (see `github::readings::compare_with_main`). None when there is nothing to
+    /// compare.
+    pub against_main: Option<crate::github::readings::AgainstMain>,
 }
 
 /// The installed build beside a local copy's newest reading (see `compare_with_copies`).
@@ -433,6 +437,7 @@ pub(crate) fn installations(
                 version,
                 build: read.and_then(|reading| build_since(reading, &earlier, more)),
                 against_copy: None,
+                against_main: None,
                 latest,
             });
         }
@@ -1470,6 +1475,7 @@ mod tests {
             version: None,
             build: None,
             against_copy: None,
+            against_main: None,
         }
     }
 
@@ -1501,6 +1507,7 @@ mod tests {
             moved_since_read: false,
             repository: None,
             local_work: false,
+            against_main: None,
         }
     }
 

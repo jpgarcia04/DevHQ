@@ -14,7 +14,7 @@ en las caminatas) queda en la historia de git de esta nota y en
 
 ## Dónde está `main`
 
-Versión 0.2.5, esquema v15. Desde octubre entraron, además de lo de entonces, la actualización
+Versión 0.2.6, esquema v16. Desde octubre entraron, además de lo de entonces, la actualización
 explícita de un inventario antiguo con su respaldo verificado, los datos de desarrollo separados
 de los de uso, los datos fuera de AppData
 ([#22](https://github.com/jpgarcia04/DevHQ/pull/22)), las instalaciones (v14,
@@ -27,7 +27,10 @@ del sistema y la lectura de los repositorios en GitHub (v15,
 [#35](https://github.com/jpgarcia04/DevHQ/pull/35),
 [#36](https://github.com/jpgarcia04/DevHQ/pull/36)). En la 0.2.5, la puerta da el trabajo pendiente
 también en palabras (`says`, `read` y `lines`), las mismas de Overview, porque un modelo local que
-leía solo los códigos y las horas confundía los motivos e inventaba antigüedades. Lo que hace cada
+leía solo los códigos y las horas confundía los motivos e inventaba antigüedades. En la 0.2.6 (v16),
+la lectura de GitHub trae también los commits más nuevos de la rama principal, y el trabajo pendiente
+dice qué tenía la rama que una copia o lo instalado no tenía (`main_ahead`,
+[leer-github.md](leer-github.md)); pide añadir `Contents` de solo lectura al token. Lo que hace cada
 cosa está en la especificación; el orden, en su «Evolución prevista».
 
 ## Qué hacer, en orden
@@ -35,10 +38,9 @@ cosa está en la especificación; el orden, en su «Evolución prevista».
 1. **Decidir la próxima prioridad**, contrastando DevHQ tal como está con
    [docs/vision.md](vision.md) y sus preguntas. La especificación apunta como siguiente el historial
    de las lecturas de GitHub en la ventana, automatizaciones con resultado e historial, y evidencias
-   contextualizadas («Evolución prevista», paso 9), pero ninguna está elegida. Quedó propuesta, sin
-   prueba todavía, otra: decir qué se fusionó en la rama principal en GitHub y no está instalado; como
-   la lectura de GitHub, empezaría por una prueba a mano que diga si sirve, y pediría añadir
-   `Contents` de solo lectura al token.
+   contextualizadas («Evolución prevista», paso 9), pero ninguna está elegida. Antes, ver con el uso si
+   `main_ahead` sirve o estorba: por fechas, una aplicación cuyo ejecutable cambia poco tendrá casi
+   siempre commits más nuevos que su archivo.
 2. **Una propuesta, no decidida: abrir una referencia, si la persona lo quiere**, solo como
    subproducto: un comando Rust `open_reference(id)` que lee la referencia de SQLite y abre en el
    navegador solo URL http(s); la ventana nunca pasa una URL y el WebView no gana plugin ni permiso.

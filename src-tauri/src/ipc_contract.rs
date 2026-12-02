@@ -415,19 +415,19 @@ fn no_command_changes_an_inventory_the_window_does_not_serve() {
             "schema_outdated",
         ),
         (
-            "v16, rollback journal",
+            "v17, rollback journal",
             |path| {
-                let db = database_at(path, 15);
+                let db = database_at(path, 16);
                 db.execute_batch(ROWS).unwrap();
-                db.pragma_update(None, "user_version", 16).unwrap();
+                db.pragma_update(None, "user_version", 17).unwrap();
             },
             "schema_newer",
         ),
         (
-            "v16, write-ahead log",
+            "v17, write-ahead log",
             |path| {
-                let db = database_at(path, 15);
-                db.pragma_update(None, "user_version", 16).unwrap();
+                let db = database_at(path, 16);
+                db.pragma_update(None, "user_version", 17).unwrap();
                 db.pragma_update(None, "journal_mode", "WAL").unwrap();
             },
             "schema_newer",
@@ -448,9 +448,9 @@ fn no_command_changes_an_inventory_the_window_does_not_serve() {
             "not_an_inventory",
         ),
         (
-            "stamped 15 without the schema's structure",
+            "stamped 16 without the schema's structure",
             |path| {
-                database_at(path, 15)
+                database_at(path, 16)
                     .execute_batch("DROP TABLE agent_access;")
                     .unwrap()
             },
@@ -616,7 +616,7 @@ fn serves_an_outdated_inventory_once_the_person_upgrades_it() {
     let upgraded = invoke(&window, "upgrade_inventory", consent.clone()).unwrap();
     assert_eq!(
         (&upgraded["from"], &upgraded["to"]),
-        (&json!(6), &json!(15))
+        (&json!(6), &json!(16))
     );
     let backup = PathBuf::from(upgraded["backup"]["path"].as_str().unwrap());
     assert!(
@@ -641,7 +641,7 @@ fn serves_an_outdated_inventory_once_the_person_upgrades_it() {
     let again = invoke(&window, "upgrade_inventory", consent).unwrap();
     assert_eq!(
         (&again["from"], &again["backup"]),
-        (&json!(15), &Value::Null)
+        (&json!(16), &Value::Null)
     );
     assert_eq!(
         std::fs::read_dir(backup.parent().unwrap()).unwrap().count(),
@@ -765,6 +765,35 @@ fn every_answer_has_the_shape_the_window_expects() {
             address: "https://github.com/me/platform/pull/41".into(),
         }]),
         pull_requests_more: Some(false),
+        commits: Some(vec![
+            crate::github::Commit {
+                commit: "fedcba9876543210fedcba9876543210fedcba98".into(),
+                committed_at: at("09:10"),
+                parents: vec!["0123456789abcdef0123456789abcdef01234567".into()],
+            },
+            crate::github::Commit {
+                commit: "0123456789abcdef0123456789abcdef01234567".into(),
+                committed_at: at("08:20"),
+                parents: vec![],
+            },
+        ]),
+        newest_commit: Some(crate::github::readings::NewestCommit {
+            commit: "fedcba9876543210fedcba9876543210fedcba98".into(),
+            committed_at: at("09:10"),
+        }),
+        commits_kept: Some(2),
+        commits_more: Some(false),
+        commits_detail: None,
+    };
+    let behind_main = crate::github::readings::AgainstMain {
+        state: "behind".into(),
+        commits: Some(1),
+        at_least: false,
+        repository_reference_id: "shop-repo".into(),
+        github_reading_id: "github-1".into(),
+        branch: "main".into(),
+        newest_commit: "fedcba9876543210fedcba9876543210fedcba98".into(),
+        compared_commit: Some("0123456789abcdef0123456789abcdef01234567".into()),
     };
     let laptop = || ThisWorkstation {
         resource_id: Some("laptop".into()),
@@ -872,6 +901,7 @@ fn every_answer_has_the_shape_the_window_expects() {
             moved_since_read: false,
             repository: Some("matches".into()),
             local_work: true,
+            against_main: Some(behind_main.clone()),
         }],
         installations: vec![Installation {
             reference_id: "shop-installed".into(),
@@ -897,6 +927,12 @@ fn every_answer_has_the_shape_the_window_expects() {
                 copy_reading_id: "reading-2".into(),
                 installed_commit: Some("3f9c2ab".into()),
                 copy_head: Some("0123456789abcdef0123456789abcdef01234567".into()),
+            }),
+            against_main: Some(crate::github::readings::AgainstMain {
+                state: "newer_commits".into(),
+                commits: Some(2),
+                compared_commit: None,
+                ..behind_main.clone()
             }),
         }],
         github_repositories: vec![
@@ -926,6 +962,11 @@ fn every_answer_has_the_shape_the_window_expects() {
                     workflows_more: None,
                     pull_requests: None,
                     pull_requests_more: None,
+                    commits: None,
+                    newest_commit: None,
+                    commits_kept: None,
+                    commits_more: None,
+                    commits_detail: None,
                     ..platform_on_github.clone()
                 }),
                 moved_since_read: true,

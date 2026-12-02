@@ -151,6 +151,9 @@ pub struct LocalCopy {
     /// When it was read, the copy held work that existed only there: commits on no remote,
     /// stashes, changes, new entries, files DevHQ could not verify, or an operation left halfway.
     pub local_work: bool,
+    /// What the default branch on GitHub held that HEAD did not, at the newest reading of each
+    /// (see `github::readings::compare_with_main`). None when there is nothing to compare.
+    pub against_main: Option<crate::github::readings::AgainstMain>,
 }
 
 /// Whether a reading found work that existed only in its copy.
@@ -225,6 +228,7 @@ pub(crate) fn local_copies(
                 latest: reading,
                 moved_since_read,
                 repository,
+                against_main: None,
             });
         }
     }

@@ -1,0 +1,270 @@
+{
+  "about": "A local copy or an installed build that the default branch on GitHub had commits after is pending (main_ahead), after an installed build that is not what the copy held and before not found: a copy whose HEAD was an older commit of the branch, a build whose declared commit was, or, without a declared commit, a build older than commits of the branch. The branch's newest commit itself, no newer commit, or nothing comparable is not; neither is a file or a copy that was not read. Each item keeps its other reasons first.",
+  "now": "2026-12-01T12:00:00Z",
+  "thisWorkstation": "laptop",
+  "archived": [],
+  "localCopies": [
+    {
+      "referenceId": "copy-same",
+      "subject": {
+        "type": "application",
+        "id": "notes"
+      },
+      "machineId": "laptop",
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-01T09:00:00Z",
+        "unpublishedOnHead": 0,
+        "unpublishedElsewhere": 0,
+        "stashes": 0,
+        "changed": 0,
+        "untracked": 0,
+        "unverifiable": 0,
+        "operation": null
+      },
+      "againstMain": {
+        "state": "same"
+      }
+    },
+    {
+      "referenceId": "copy-behind",
+      "subject": {
+        "type": "application",
+        "id": "shop"
+      },
+      "machineId": "laptop",
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-01T09:00:00Z",
+        "unpublishedOnHead": 0,
+        "unpublishedElsewhere": 0,
+        "stashes": 0,
+        "changed": 0,
+        "untracked": 0,
+        "unverifiable": 0,
+        "operation": null
+      },
+      "againstMain": {
+        "state": "behind"
+      }
+    },
+    {
+      "referenceId": "copy-unknown",
+      "subject": {
+        "type": "application",
+        "id": "blog"
+      },
+      "machineId": "laptop",
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-01T09:00:00Z",
+        "unpublishedOnHead": 0,
+        "unpublishedElsewhere": 0,
+        "stashes": 0,
+        "changed": 0,
+        "untracked": 0,
+        "unverifiable": 0,
+        "operation": null
+      },
+      "againstMain": {
+        "state": "unknown"
+      }
+    },
+    {
+      "referenceId": "copy-behind-with-changes",
+      "subject": {
+        "type": "application",
+        "id": "docs"
+      },
+      "machineId": "laptop",
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-01T09:00:00Z",
+        "unpublishedOnHead": 0,
+        "unpublishedElsewhere": 0,
+        "stashes": 0,
+        "changed": 2,
+        "untracked": 0,
+        "unverifiable": 0,
+        "operation": null
+      },
+      "againstMain": {
+        "state": "behind"
+      }
+    },
+    {
+      "referenceId": "copy-not-compared",
+      "subject": {
+        "type": "application",
+        "id": "site"
+      },
+      "machineId": "laptop",
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-01T09:00:00Z",
+        "unpublishedOnHead": 0,
+        "unpublishedElsewhere": 0,
+        "stashes": 0,
+        "changed": 0,
+        "untracked": 0,
+        "unverifiable": 0,
+        "operation": null
+      },
+      "againstMain": null
+    }
+  ],
+  "installations": [
+    {
+      "referenceId": "installed-same",
+      "subject": {
+        "type": "application",
+        "id": "notes"
+      },
+      "machineId": "laptop",
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-01T09:00:00Z"
+      },
+      "version": "matches",
+      "againstCopy": null,
+      "againstMain": {
+        "state": "same"
+      }
+    },
+    {
+      "referenceId": "installed-behind",
+      "subject": {
+        "type": "application",
+        "id": "shop"
+      },
+      "machineId": "laptop",
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-01T09:00:00Z"
+      },
+      "version": "matches",
+      "againstCopy": null,
+      "againstMain": {
+        "state": "behind"
+      }
+    },
+    {
+      "referenceId": "installed-newer",
+      "subject": {
+        "type": "application",
+        "id": "blog"
+      },
+      "machineId": "laptop",
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-01T09:00:00Z"
+      },
+      "version": "matches",
+      "againstCopy": null,
+      "againstMain": {
+        "state": "newer_commits"
+      }
+    },
+    {
+      "referenceId": "installed-not-newer",
+      "subject": {
+        "type": "application",
+        "id": "docs"
+      },
+      "machineId": "laptop",
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-01T09:00:00Z"
+      },
+      "version": "matches",
+      "againstCopy": null,
+      "againstMain": {
+        "state": "not_newer"
+      }
+    },
+    {
+      "referenceId": "installed-unknown",
+      "subject": {
+        "type": "application",
+        "id": "site"
+      },
+      "machineId": "laptop",
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-01T09:00:00Z"
+      },
+      "version": "matches",
+      "againstCopy": null,
+      "againstMain": {
+        "state": "unknown"
+      }
+    },
+    {
+      "referenceId": "installed-both",
+      "subject": {
+        "type": "application",
+        "id": "wiki"
+      },
+      "machineId": "laptop",
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-01T09:00:00Z"
+      },
+      "version": "matches",
+      "againstCopy": {
+        "state": "other_commit"
+      },
+      "againstMain": {
+        "state": "behind"
+      }
+    }
+  ],
+  "githubRepositories": [],
+  "expected": [
+    {
+      "kind": "localCopy",
+      "referenceId": "copy-behind-with-changes",
+      "subject": {
+        "type": "application",
+        "id": "docs"
+      },
+      "reasons": ["changes", "main_ahead"]
+    },
+    {
+      "kind": "installation",
+      "referenceId": "installed-both",
+      "subject": {
+        "type": "application",
+        "id": "wiki"
+      },
+      "reasons": ["not_installed", "main_ahead"]
+    },
+    {
+      "kind": "localCopy",
+      "referenceId": "copy-behind",
+      "subject": {
+        "type": "application",
+        "id": "shop"
+      },
+      "reasons": ["main_ahead"]
+    },
+    {
+      "kind": "installation",
+      "referenceId": "installed-behind",
+      "subject": {
+        "type": "application",
+        "id": "shop"
+      },
+      "reasons": ["main_ahead"]
+    },
+    {
+      "kind": "installation",
+      "referenceId": "installed-newer",
+      "subject": {
+        "type": "application",
+        "id": "blog"
+      },
+      "reasons": ["main_ahead"]
+    }
+  ]
+}

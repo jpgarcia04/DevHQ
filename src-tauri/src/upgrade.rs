@@ -1665,7 +1665,7 @@ line break', 'manual', 800, 800);",
         let before = dump(&readonly(&path), "system_references");
         let shown = fingerprint_of(&path);
         let upgraded = upgrade_to(&path, 14, &shown).unwrap();
-        assert_eq!((upgraded.from, upgraded.to), (14, 15));
+        assert_eq!((upgraded.from, upgraded.to), (14, SCHEMA_VERSION));
         assert_eq!(dump(&readonly(&path), "system_references"), before);
         let db = Connection::open(&path).unwrap();
         let reading = |id: &str, outcome: &str, detail: &str, facts: &str| {
@@ -1706,6 +1706,62 @@ line break', 'manual', 800, 800);",
         assert!(db
             .execute("DELETE FROM applications WHERE id = 'notes'", [])
             .is_err());
+        drop(db);
+        remove(&path);
+    }
+
+    /// The upgrade to v16 adds three columns to `github_readings`: every reading of v15 keeps its
+    /// rowid and values and holds none of them (DevHQ did not ask for commits then), and a new
+    /// reading takes commits only as a JSON list, a cut flag of 0 or 1 and a short reason.
+    #[test]
+    fn the_upgrade_to_v16_keeps_every_github_reading_and_adds_its_commits() {
+        let path = path();
+        let db = database_at(&path, 15);
+        db.execute_batch(
+            "INSERT INTO applications (id, name, lifecycle, description, version) VALUES ('notes', 'Atlas Notes', 'production', '', '1.4.0');
+             INSERT INTO system_references (id, application_id, kind, target, label, machine_id)
+               VALUES ('notes-repo', 'notes', 'repository', 'https://github.com/ana-ruiz/atlas-notes', NULL, NULL);
+             INSERT INTO github_readings (id, application_id, reference_id, repository, source, reader,
+               observed_at, recorded_at, outcome, detail, default_branch, workflows, workflows_more,
+               pull_requests, pull_requests_more)
+             VALUES ('read', 'notes', 'notes-repo', 'https://github.com/ana-ruiz/atlas-notes', 'github',
+               'GitHub REST 2022-11-28', 1000, 1000, 'read', NULL, 'main', '[]', 0, '[]', 0),
+               ('refused', 'notes', 'notes-repo', 'https://github.com/ana-ruiz/atlas-notes', 'github',
+               'GitHub REST 2022-11-28', 2000, 2000, 'refused', 'Not found', NULL, NULL, NULL, NULL, NULL);",
+        )
+        .unwrap();
+        drop(db);
+        let before = dump(&readonly(&path), "github_readings");
+        let shown = fingerprint_of(&path);
+        let upgraded = upgrade_to(&path, 15, &shown).unwrap();
+        assert_eq!((upgraded.from, upgraded.to), (15, SCHEMA_VERSION));
+        let after: Vec<String> = before
+            .iter()
+            .map(|row| format!("{row} | Null | Null | Null"))
+            .collect();
+        assert_eq!(dump(&readonly(&path), "github_readings"), after);
+        let db = Connection::open(&path).unwrap();
+        let reading = |id: &str, commits: &str| {
+            format!(
+                "INSERT INTO github_readings (id, application_id, reference_id, repository, source, reader,
+                   observed_at, recorded_at, outcome, detail, default_branch, workflows, workflows_more,
+                   pull_requests, pull_requests_more, commits, commits_more, commits_detail)
+                 VALUES ('{id}', 'notes', 'notes-repo', 'https://github.com/ana-ruiz/atlas-notes', 'github',
+                   'GitHub REST 2022-11-28', 3000, 3000, 'read', NULL, 'main', '[]', 0, '[]', 0, {commits})"
+            )
+        };
+        db.execute(&reading("with commits", "'[]', 0, NULL"), [])
+            .unwrap();
+        db.execute(&reading("without them", "NULL, NULL, 'Not allowed'"), [])
+            .unwrap();
+        for (id, commits) in [
+            ("commits not a list", "'{}', 0, NULL"),
+            ("commits not JSON", "'[', 0, NULL"),
+            ("another cut flag", "'[]', 2, NULL"),
+            ("an empty reason", "NULL, NULL, ''"),
+        ] {
+            assert!(db.execute(&reading(id, commits), []).is_err(), "{id}");
+        }
         drop(db);
         remove(&path);
     }

@@ -278,7 +278,7 @@ const platformOnGithub: Answer<'readGithub'>['readings'][number] = {
   referenceId: 'shop-repo',
   repository: 'https://github.com/me/platform',
   source: 'github',
-  reader: 'DevHQ GitHub reader 1 (REST 2022-11-28)',
+  reader: 'DevHQ GitHub reader 2 (REST 2022-11-28)',
   agent: null,
   observedAt: at('09:30'),
   recordedAt: at('09:30'),
@@ -305,6 +305,24 @@ const platformOnGithub: Answer<'readGithub'>['readings'][number] = {
     },
   ],
   pullRequestsMore: false,
+  newestCommit: {
+    commit: 'fedcba9876543210fedcba9876543210fedcba98',
+    committedAt: at('09:10'),
+  },
+  commitsKept: 2,
+  commitsMore: false,
+  commitsDetail: null,
+}
+
+const behindMain = {
+  state: 'behind' as const,
+  commits: 1,
+  atLeast: false,
+  repositoryReferenceId: 'shop-repo',
+  githubReadingId: 'github-1',
+  branch: 'main',
+  newestCommit: 'fedcba9876543210fedcba9876543210fedcba98',
+  comparedCommit: '0123456789abcdef0123456789abcdef01234567',
 }
 
 const readGithub: Answer<'readGithub'> = {
@@ -497,6 +515,7 @@ const snapshot: Answer<'list'> = {
       movedSinceRead: false,
       repository: 'matches',
       localWork: true,
+      againstMain: behindMain,
     },
   ],
   installations: [
@@ -524,6 +543,12 @@ const snapshot: Answer<'list'> = {
         copyReadingId: 'reading-2',
         installedCommit: '3f9c2ab',
         copyHead: '0123456789abcdef0123456789abcdef01234567',
+      },
+      againstMain: {
+        ...behindMain,
+        state: 'newer_commits',
+        commits: 2,
+        comparedCommit: null,
       },
     },
   ],
@@ -553,6 +578,10 @@ const snapshot: Answer<'list'> = {
         workflowsMore: null,
         pullRequests: null,
         pullRequestsMore: null,
+        newestCommit: null,
+        commitsKept: null,
+        commitsMore: null,
+        commitsDetail: null,
       },
       movedSinceRead: true,
     },

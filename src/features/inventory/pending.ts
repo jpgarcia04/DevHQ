@@ -12,6 +12,8 @@ import { thisMachine } from './local-copies'
  *
  * - Each declared copy, installation or repository gives at most one item, with every reason it has,
  *   most urgent first; the item ranks by its first reason.
+ * - A copy or an installed build that the default branch on GitHub had commits after is
+ *   `main_ahead`: the native process compares them (`againstMain`), this only reads its state.
  * - A repository is on no workstation: it is never read or old wherever DevHQ runs. Its pull request
  *   is waiting when it had not changed for more than `waitingMs` at the reading, not now.
  * - Ties keep the order given: copies in the inventory's order, then installations, then
@@ -38,6 +40,7 @@ export const pendingReasons = [
   'pr_waiting',
   'version_differs',
   'not_installed',
+  'main_ahead',
   'not_found',
   'never_read',
   'old_reading',
@@ -60,6 +63,8 @@ interface CopyFacts {
     unverifiable: number | null
     operation: string | null
   } | null
+  /** The state of how HEAD compares with the default branch on GitHub, when compared. */
+  againstMain?: { state: string } | null
 }
 
 interface InstallationFacts {
@@ -70,6 +75,8 @@ interface InstallationFacts {
   version: string | null
   /** The state of how the installed build compares with a local copy, when compared. */
   againstCopy?: { state: string } | null
+  /** The state of how the installed build compares with the default branch on GitHub. */
+  againstMain?: { state: string } | null
 }
 
 interface RepositoryFacts {
@@ -92,6 +99,10 @@ export interface PendingItem {
 }
 
 const some = (count: number | null) => count !== null && count > 0
+
+/** Whether the default branch on GitHub had commits after a copy's HEAD or an installed build. */
+const mainAhead = (against: { state: string } | null | undefined) =>
+  against?.state === 'behind' || against?.state === 'newer_commits'
 
 /**
  * The pending work among the copies, installations and repositories given, most urgent first, at
@@ -126,6 +137,7 @@ export function pendingWork(
         if (some(reading.unpublishedOnHead) || some(reading.unpublishedElsewhere))
           reasons.push('unpublished')
         if (some(reading.stashes)) reasons.push('stashes')
+        if (mainAhead(copy.againstMain)) reasons.push('main_ahead')
       } else reasons.push('not_found')
       if (old(reading.observedAt, here)) reasons.push('old_reading')
     }
@@ -150,6 +162,7 @@ export function pendingWork(
         if (installation.version === 'differs') reasons.push('version_differs')
         const against = installation.againstCopy?.state
         if (against === 'other_commit' || against === 'newer_commits') reasons.push('not_installed')
+        if (mainAhead(installation.againstMain)) reasons.push('main_ahead')
       }
       if (old(reading.observedAt, here)) reasons.push('old_reading')
     }
