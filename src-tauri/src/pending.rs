@@ -16,7 +16,9 @@
 //!   commits on no remote (`unpublished`), stashes (`stashes`), a pull request that had not changed
 //!   for more than `WAITING_MS` when its repository was read (`pr_waiting`), an installed file that declared another version than its application (`version_differs`), an
 //!   installed build that is not what a local copy of the same system on the same machine held
-//!   (`not_installed`: another commit than HEAD, or, without a declared commit, a newer one), not
+//!   (`not_installed`: another commit than HEAD, or, without a declared commit, a newer one), a copy
+//!   or an installed build that the default branch on GitHub had commits after (`main_ahead`: see
+//!   `github::readings::compare_with_main`; for a build without a declared commit, newer ones), not
 //!   found or not readable where declared (`not_found`; for a repository, GitHub's refusal or no
 //!   answer), never read on this workstation (`never_read`), and a reading on this workstation older
 //!   than `OLD_READING_MS` (`old_reading`), which DevHQ could renew by reading it again. A repository
@@ -42,7 +44,7 @@ pub const OLD_READING_MS: i64 = 3 * 24 * 60 * 60 * 1000;
 pub const WAITING_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
 /// Every reason, most urgent first: an item ranks by the position of its first one.
-const REASONS: [&str; 11] = [
+const REASONS: [&str; 12] = [
     "main_failing",
     "operation",
     "changes",
@@ -51,6 +53,7 @@ const REASONS: [&str; 11] = [
     "pr_waiting",
     "version_differs",
     "not_installed",
+    "main_ahead",
     "not_found",
     "never_read",
     "old_reading",
@@ -79,6 +82,9 @@ pub struct CopyFacts {
     pub subject: Subject,
     pub machine_id: String,
     pub latest: Option<CopyReadingFacts>,
+    /// How HEAD compared with the default branch on GitHub (see `LocalCopy::against_main`).
+    #[serde(default)]
+    pub against_main: Option<AgainstMainFacts>,
 }
 
 /// What the rules need of an installation's newest reading.
@@ -102,6 +108,31 @@ pub struct InstallationFacts {
     /// How the installed build compared with a local copy (see `Installation::against_copy`).
     #[serde(default)]
     pub against_copy: Option<AgainstCopyFacts>,
+    /// How the installed build compared with the default branch on GitHub (see
+    /// `Installation::against_main`).
+    #[serde(default)]
+    pub against_main: Option<AgainstMainFacts>,
+}
+
+/// What the rules need of a comparison with the default branch on GitHub: its state, `same`,
+/// `behind`, `newer_commits`, `not_newer` or `unknown`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct AgainstMainFacts {
+    pub state: String,
+}
+
+/// Whether a comparison with the default branch says the branch had commits after it.
+fn main_ahead(against: Option<&AgainstMainFacts>) -> bool {
+    matches!(
+        against.map(|against| against.state.as_str()),
+        Some("behind" | "newer_commits")
+    )
+}
+
+fn main_facts(against: Option<&crate::github::readings::AgainstMain>) -> Option<AgainstMainFacts> {
+    against.map(|against| AgainstMainFacts {
+        state: against.state.clone(),
+    })
 }
 
 /// What the rules need of that comparison: its state, `head`, `other_commit`, `newer_commits`,
@@ -192,6 +223,7 @@ impl From<&LocalCopy> for CopyFacts {
                 unverifiable: reading.unverifiable,
                 operation: reading.operation.clone(),
             }),
+            against_main: main_facts(copy.against_main.as_ref()),
         }
     }
 }
@@ -216,6 +248,7 @@ impl From<&Installation> for InstallationFacts {
                 .map(|against| AgainstCopyFacts {
                     state: against.state.clone(),
                 }),
+            against_main: main_facts(installation.against_main.as_ref()),
         }
     }
 }
@@ -282,6 +315,9 @@ pub fn assess(
                     if some(reading.stashes) {
                         reasons.push("stashes");
                     }
+                    if main_ahead(copy.against_main.as_ref()) {
+                        reasons.push("main_ahead");
+                    }
                 } else {
                     reasons.push("not_found");
                 }
@@ -323,6 +359,9 @@ pub fn assess(
                         Some("other_commit" | "newer_commits")
                     ) {
                         reasons.push("not_installed");
+                    }
+                    if main_ahead(installation.against_main.as_ref()) {
+                        reasons.push("main_ahead");
                     }
                 }
                 if old(&reading.observed_at, here, now)? {
@@ -450,6 +489,7 @@ mod tests {
                 unverifiable: None,
                 operation: None,
             }),
+            against_main: None,
         };
         let error = assess(&[copy], &[], &[], Some("laptop"), &[], 0).unwrap_err();
         assert_eq!(error.code, "database_error");

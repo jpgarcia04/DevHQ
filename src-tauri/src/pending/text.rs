@@ -64,6 +64,28 @@ pub struct TextAgainstCopy {
     pub copy_head: Option<String>,
 }
 
+/// How a copy or an installed build compared with the default branch on GitHub, as the sentences
+/// need it.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TextAgainstMain {
+    pub state: String,
+    pub commits: Option<i64>,
+    pub at_least: bool,
+    pub branch: String,
+}
+
+impl From<&crate::github::readings::AgainstMain> for TextAgainstMain {
+    fn from(against: &crate::github::readings::AgainstMain) -> Self {
+        TextAgainstMain {
+            state: against.state.clone(),
+            commits: against.commits,
+            at_least: against.at_least,
+            branch: against.branch.clone(),
+        }
+    }
+}
+
 /// One pending item as the sentences need it.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,6 +100,9 @@ pub struct TextFacts {
     /// An installation's: how the installed build compared with a local copy.
     #[serde(default)]
     pub against_copy: Option<TextAgainstCopy>,
+    /// A copy's or an installation's: how it compared with the default branch on GitHub.
+    #[serde(default)]
+    pub against_main: Option<TextAgainstMain>,
 }
 
 impl TextFacts {
@@ -99,6 +124,7 @@ impl TextFacts {
             }),
             declared_version: None,
             against_copy: None,
+            against_main: copy.against_main.as_ref().map(Into::into),
         }
     }
 
@@ -125,6 +151,7 @@ impl TextFacts {
                     installed_commit: against.installed_commit.clone(),
                     copy_head: against.copy_head.clone(),
                 }),
+            against_main: installation.against_main.as_ref().map(Into::into),
         }
     }
 
@@ -160,6 +187,7 @@ impl TextFacts {
             }),
             declared_version: None,
             against_copy: None,
+            against_main: None,
         }
     }
 }
@@ -328,6 +356,26 @@ fn reading_text(reason: &str, facts: &TextFacts) -> String {
                     short(against.and_then(|against| against.installed_commit.as_ref())),
                     short(against.and_then(|against| against.copy_head.as_ref()))
                 )
+            }
+        }
+        "main_ahead" => {
+            let against = facts.against_main.clone().unwrap_or_default();
+            let commits = format!(
+                "{}{}",
+                if against.at_least { "at least " } else { "" },
+                counted(against.commits.unwrap_or(0), "commit", "commits")
+            );
+            let branch = if against.branch.is_empty() {
+                "the default branch"
+            } else {
+                against.branch.as_str()
+            };
+            match (facts.kind.as_str(), against.state.as_str()) {
+                ("localCopy", _) => format!("{branch} on GitHub had {commits} it did not have"),
+                (_, "newer_commits") => {
+                    format!("{branch} on GitHub had {commits} newer than the installed file")
+                }
+                _ => format!("{branch} on GitHub had {commits} after the installed build"),
             }
         }
         "not_found" => "not found where declared, or not readable".to_owned(),

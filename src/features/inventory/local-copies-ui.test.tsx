@@ -81,6 +81,7 @@ function copy(referenceId: string, facts: Partial<LocalCopy>): LocalCopy {
     movedSinceRead: false,
     repository: null,
     localWork: false,
+    againstMain: null,
     ...facts,
   }
 }

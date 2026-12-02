@@ -138,6 +138,30 @@ export interface LocalCopy {
   repository: 'matches' | 'differs' | 'undeclared' | null
   /** When read, it held commits on no remote, stashes, changes, new or unverifiable files, or an operation. */
   localWork: boolean
+  /**
+   * What the default branch on GitHub held that HEAD did not, at the newest reading of each; null
+   * when there is nothing to compare.
+   */
+  againstMain: AgainstMain | null
+}
+
+/**
+ * A copy's HEAD, or an installed build, beside the newest reading of the repository on GitHub its
+ * system declares. `same`: it was the default branch's newest commit. `behind`: an older commit of
+ * the branch, which had `commits` commits it did not. `newer_commits`: the file declared no commit,
+ * and `commits` commits of the branch were dated after it was modified; they may or may not be in
+ * it. `not_newer`: no such commit. `unknown`: nothing could be compared. `atLeast`: the branch may
+ * hold more commits than DevHQ read.
+ */
+export interface AgainstMain {
+  state: 'same' | 'behind' | 'newer_commits' | 'not_newer' | 'unknown'
+  commits: number | null
+  atLeast: boolean
+  repositoryReferenceId: string
+  githubReadingId: string
+  branch: string
+  newestCommit: string
+  comparedCommit: string | null
 }
 
 /**
@@ -221,6 +245,11 @@ export interface Installation {
    * the same machine; null when the file or no such copy was read.
    */
   againstCopy: InstallationAgainstCopy | null
+  /**
+   * What the default branch on GitHub held that the installed build did not, at the newest reading
+   * of each; null when there is nothing to compare.
+   */
+  againstMain: AgainstMain | null
 }
 
 /**
@@ -326,6 +355,13 @@ export interface GithubReading {
   pullRequests: GithubPullRequest[] | null
   /** GitHub had more open pull requests than the 100 kept. */
   pullRequestsMore: boolean | null
+  /** The default branch's newest commit, when its commits were read. */
+  newestCommit: { commit: string; committedAt: string } | null
+  /** How many of the default branch's newest commits were kept (at most 100), and whether more remain. */
+  commitsKept: number | null
+  commitsMore: boolean | null
+  /** Why a reading that read the rest holds no commits; null too in a reading made before DevHQ asked. */
+  commitsDetail: string | null
 }
 
 /** A repository on GitHub a system declares now, with its newest reading. */

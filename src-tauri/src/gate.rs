@@ -3972,7 +3972,7 @@ mod tests {
         Option<&'static str>,
     );
 
-    /// A v15 inventory as `seed` leaves it (write-ahead logged, Read only), replaced by a backup
+    /// A v16 inventory as `seed` leaves it (write-ahead logged, Read only), replaced by a backup
     /// of itself: a rollback-journal file, as every DevHQ backup is.
     fn backup_copy(path: &Path) {
         seed(path);
@@ -4038,47 +4038,47 @@ mod tests {
                 Some("schema_outdated"),
             ),
             (
-                "v15 backup, rollback journal, Read only",
+                "v16 backup, rollback journal, Read only",
                 backup_copy,
                 true,
-                json!(15),
+                json!(16),
                 "current",
                 json!("read"),
                 counts.clone(),
                 None,
             ),
             (
-                "v15, write-ahead log, Read only",
+                "v16, write-ahead log, Read only",
                 |path| drop(seed(path)),
                 true,
-                json!(15),
+                json!(16),
                 "current",
                 json!("read"),
                 counts.clone(),
                 None,
             ),
             (
-                "v15, write-ahead log, Off",
+                "v16, write-ahead log, Off",
                 |path| {
                     seed(path);
                     crate::access::set_agent_access(path, "off").unwrap();
                 },
                 true,
-                json!(15),
+                json!(16),
                 "current",
                 json!("off"),
                 Value::Null,
                 Some("access_denied"),
             ),
             (
-                "v16",
+                "v17",
                 |path| {
-                    database_at(path, 15)
-                        .pragma_update(None, "user_version", 16)
+                    database_at(path, 16)
+                        .pragma_update(None, "user_version", 17)
                         .unwrap();
                 },
                 true,
-                json!(16),
+                json!(17),
                 "newer",
                 Value::Null,
                 Value::Null,
@@ -4110,11 +4110,11 @@ mod tests {
                 Some("not_an_inventory"),
             ),
             (
-                "a SQLite database stamped 15 without DevHQ's tables",
+                "a SQLite database stamped 16 without DevHQ's tables",
                 |path| {
                     sqlite(
                         path,
-                        "CREATE TABLE notes (body TEXT); PRAGMA user_version = 15;",
+                        "CREATE TABLE notes (body TEXT); PRAGMA user_version = 16;",
                     )
                 },
                 true,
@@ -4125,37 +4125,37 @@ mod tests {
                 Some("not_an_inventory"),
             ),
             (
-                "v15 stamped, with only the tables that tell an inventory apart",
+                "v16 stamped, with only the tables that tell an inventory apart",
                 |path| {
                     sqlite(
                         path,
                         "CREATE TABLE applications (id TEXT PRIMARY KEY);
                          CREATE TABLE resources (id TEXT PRIMARY KEY);
-                         PRAGMA user_version = 15;",
+                         PRAGMA user_version = 16;",
                     )
                 },
                 true,
-                json!(15),
+                json!(16),
                 "mismatch",
                 Value::Null,
                 Value::Null,
                 Some("schema_mismatch"),
             ),
             (
-                "v15 without agent_access",
+                "v16 without agent_access",
                 |path| {
                     seed(path);
                     sqlite(path, "DROP TABLE agent_access");
                 },
                 true,
-                json!(15),
+                json!(16),
                 "mismatch",
                 Value::Null,
                 Value::Null,
                 Some("schema_mismatch"),
             ),
             (
-                "v15, Off, its write-ahead log left by a writer that was killed",
+                "v16, Off, its write-ahead log left by a writer that was killed",
                 |path| {
                     seed(path);
                     crate::access::set_agent_access(path, "off").unwrap();
@@ -4169,7 +4169,7 @@ mod tests {
                 Some("needs_recovery"),
             ),
             (
-                "v15, Read only, its write-ahead log left without its index",
+                "v16, Read only, its write-ahead log left without its index",
                 |path| {
                     seed(path);
                     kill(writer(path, "log"), path);
@@ -4198,7 +4198,7 @@ mod tests {
                 Some("needs_recovery"),
             ),
             (
-                "v15 backup, Read only, rollback journal left by a write that was killed",
+                "v16 backup, Read only, rollback journal left by a write that was killed",
                 |path| {
                     backup_copy(path);
                     kill(writer(path, "journal"), path);

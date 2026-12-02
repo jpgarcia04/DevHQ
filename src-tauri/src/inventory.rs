@@ -270,11 +270,11 @@ pub(crate) fn plain(path: &Path) -> String {
     }
 }
 
-pub(crate) const SCHEMA_VERSION: i64 = 15;
+pub(crate) const SCHEMA_VERSION: i64 = 16;
 /// Each schema version with the migration that brings an inventory to it from the one before.
 /// They build a new inventory (`create`) and upgrade an older one (`upgrade.rs`), and are never
 /// edited once released: an inventory left at any version has the structure they give it there.
-pub(crate) const MIGRATIONS: [(i64, &str); 15] = [
+pub(crate) const MIGRATIONS: [(i64, &str); 16] = [
     (1, include_str!("../migrations/001_inventory.sql")),
     (2, include_str!("../migrations/002_inventory_details.sql")),
     (3, include_str!("../migrations/003_operational_records.sql")),
@@ -290,6 +290,7 @@ pub(crate) const MIGRATIONS: [(i64, &str); 15] = [
     (13, include_str!("../migrations/013_maintain_access.sql")),
     (14, include_str!("../migrations/014_installations.sql")),
     (15, include_str!("../migrations/015_github_readings.sql")),
+    (16, include_str!("../migrations/016_github_commits.sql")),
 ];
 
 // How DevHQ reaches its inventory. No opening changes its schema: an inventory in an older schema
@@ -1717,10 +1718,15 @@ pub(crate) fn list_in(tx: &Transaction) -> Result<Inventory, ApiError> {
         }
     }
     let shared_repositories = references::shared_repositories(&applications, &resources);
-    let local_copies = readings::local_copies(tx, &applications, &resources)?;
+    let mut local_copies = readings::local_copies(tx, &applications, &resources)?;
     let mut installations = installation_readings::installations(tx, &applications, &resources)?;
     installation_readings::compare_with_copies(&mut installations, &local_copies);
     let github_repositories = crate::github::readings::repositories(tx, &applications, &resources)?;
+    crate::github::readings::compare_with_main(
+        &mut local_copies,
+        &mut installations,
+        &github_repositories,
+    );
     let subjects: Vec<_> = applications
         .iter()
         .map(|app| records::Subject::Application { id: app.id.clone() })
@@ -5244,13 +5250,13 @@ pub(crate) mod tests {
             found_after("DROP INDEX events_reported"),
             Found::Mismatch(vec!["no index events_reported".to_owned()])
         );
-        // Stamped 15 with only the two tables that tell a DevHQ inventory apart.
+        // Stamped 16 with only the two tables that tell a DevHQ inventory apart.
         let stamped = nothing();
         let db = Connection::open(&stamped).unwrap();
         db.execute_batch(
             "CREATE TABLE applications (id TEXT PRIMARY KEY);
              CREATE TABLE resources (id TEXT PRIMARY KEY);
-             PRAGMA user_version = 15;",
+             PRAGMA user_version = 16;",
         )
         .unwrap();
         drop(db);

@@ -6,6 +6,7 @@ import type { EntityRef } from '@/domain/models'
 import { counted } from '@/shared/count'
 import { formatDateTime, relativeTime } from '@/shared/time'
 import { cn } from '@/shared/utils'
+import { AgainstMainLine } from './against-main-line'
 import { SubjectLink } from './evidence'
 import {
   inventoryError,
@@ -277,6 +278,7 @@ export function LocalCopyReading({ copy }: { copy: LocalCopy }) {
               A remote pointed to the repository {owner ?? 'its system'} declares.
             </p>
           )}
+          <AgainstMainLine against={copy.againstMain} kind="localCopy" />
         </>
       ) : (
         <p className="text-[11px] text-muted-foreground">

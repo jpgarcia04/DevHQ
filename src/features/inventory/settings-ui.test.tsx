@@ -585,7 +585,7 @@ describe('the GitHub token in Settings', () => {
     renderSettings(inventoryContext())
     expect(await section().findByText('No token is kept.')).toBeInTheDocument()
     expect(
-      section().getByText(/read-only access to Metadata, Actions and Pull requests/),
+      section().getByText(/read-only access to Metadata, Actions, Pull requests and Contents/),
     ).toBeInTheDocument()
     expect(section().getByText(/hands it to Windows Credential Manager/)).toBeInTheDocument()
     // Nothing reads it yet, and the section says so instead of promising it.

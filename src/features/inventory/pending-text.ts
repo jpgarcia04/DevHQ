@@ -43,6 +43,13 @@ export interface PendingTextFacts {
   declaredVersion?: string | null
   /** An installation's: how the installed build compared with a local copy. */
   againstCopy?: { state: string; installedCommit?: string | null; copyHead?: string | null } | null
+  /** A copy's or an installation's: how it compared with the default branch on GitHub. */
+  againstMain?: {
+    state: string
+    commits?: number | null
+    atLeast?: boolean
+    branch?: string
+  } | null
 }
 
 /** Names in a short list: «CI», «CI and Lint», «CI, Lint and Deploy». */
@@ -106,6 +113,15 @@ function readingText(reason: PendingReason, facts: PendingTextFacts) {
       return facts.againstCopy?.state === 'newer_commits'
         ? 'the local copy held a commit newer than the installed file'
         : `the installed build is commit ${facts.againstCopy?.installedCommit?.slice(0, 12) ?? 'unknown'}, the local copy's HEAD was ${facts.againstCopy?.copyHead?.slice(0, 12) ?? 'unknown'}`
+    case 'main_ahead': {
+      const against = facts.againstMain
+      const commits = `${against?.atLeast ? 'at least ' : ''}${counted(against?.commits ?? 0, 'commit')}`
+      const branch = against?.branch || 'the default branch'
+      if (facts.kind === 'localCopy') return `${branch} on GitHub had ${commits} it did not have`
+      return against?.state === 'newer_commits'
+        ? `${branch} on GitHub had ${commits} newer than the installed file`
+        : `${branch} on GitHub had ${commits} after the installed build`
+    }
     case 'main_failing':
     case 'pr_waiting':
       return reason

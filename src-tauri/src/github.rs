@@ -1,7 +1,7 @@
 //! DevHQ's GitHub reader (`docs/leer-github.md`): what GitHub says of a repository the inventory
 //! names, read with the person's fine-grained, read-only token (`credentials`).
 //!
-//! It asks three things and nothing else, always of `api.github.com` over HTTPS with the
+//! It asks four things and nothing else, always of `api.github.com` over HTTPS with the
 //! certificate verified, and nothing GitHub answers decides where a request goes: redirects are not
 //! followed, the owner and name come from the inventory and the branch GitHub declared travels only
 //! percent-encoded in a query.
@@ -11,6 +11,10 @@
 //!    run that concluded something: a cancelled, skipped or stale run says nothing about the branch,
 //!    so the one before it counts. A workflow whose every run among them said nothing is not kept.
 //! 3. The open pull requests, at most 100.
+//! 4. The newest 100 commits of the default branch, with their parents, from which DevHQ says what
+//!    the branch held that a local copy or an installed build did not (`readings::compare_with_main`).
+//!    It needs the token to read the repository's Contents; when GitHub refuses only this (403, or
+//!    404), or the repository has no commits (409), the reading keeps the rest and says why.
 //!
 //! Every answer is untrusted data: its size is capped while it arrives, its shape is checked field
 //! by field and any element DevHQ cannot accept refuses the whole answer, never part of it. A title
@@ -31,19 +35,21 @@ use std::future::Future;
 use std::time::Duration;
 
 /// DevHQ's reader and the version of GitHub's REST API it asks for, kept with every reading.
-pub const READER: &str = "DevHQ GitHub reader 1 (REST 2022-11-28)";
+pub const READER: &str = "DevHQ GitHub reader 2 (REST 2022-11-28)";
 const API: &str = "https://api.github.com";
 const API_VERSION: &str = "2022-11-28";
 /// The most of one answer DevHQ takes: 100 runs with their repository objects are about 1 MiB.
 pub(crate) const MAX_ANSWER: usize = 8 * 1024 * 1024;
-/// Runs and pull requests asked for, and kept, per reading.
+/// Runs, pull requests and commits asked for, and kept, per reading.
 pub(crate) const MAX_ITEMS: usize = 100;
-/// The time one repository's three requests may take together.
+/// The time one repository's four requests may take together.
 pub(crate) const DEADLINE: Duration = Duration::from_secs(30);
 const MAX_NAME: usize = 120;
 const MAX_TITLE: usize = 256;
 const MAX_BRANCH: usize = 255;
 const MAX_ADDRESS: usize = 2048;
+/// The most parents DevHQ accepts of one commit: an octopus merge has a few, never this many.
+const MAX_PARENTS: usize = 64;
 
 /// Every conclusion GitHub gives a finished run.
 const CONCLUSIONS: [&str; 9] = [
@@ -111,6 +117,18 @@ pub struct PullRequest {
     pub address: String,
 }
 
+/// A commit of the default branch: which, when it was committed and its parents.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Commit {
+    /// 40 hexadecimal digits, in lowercase.
+    pub commit: String,
+    /// The committer's date, which for a merge is when it was merged.
+    pub committed_at: String,
+    /// Its parents' commits, as `commit`.
+    pub parents: Vec<String>,
+}
+
 /// What a reading found, as it is kept (see `readings::store`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Facts {
@@ -126,6 +144,14 @@ pub struct Facts {
     pub pull_requests: Vec<PullRequest>,
     /// GitHub had more open pull requests than the 100 kept.
     pub pull_requests_more: bool,
+    /// The newest commits of the default branch, newest first as GitHub gives them (the branch's
+    /// newest commit first), when GitHub gave them; None when it did not, and then
+    /// `commits_detail` says why.
+    pub commits: Option<Vec<Commit>>,
+    /// The page of commits was full, so the branch may hold older ones.
+    pub commits_more: bool,
+    /// Why a reading that read the rest holds no commits.
+    pub commits_detail: Option<String>,
 }
 
 impl Facts {
@@ -138,6 +164,9 @@ impl Facts {
             workflows_more: false,
             pull_requests: Vec::new(),
             pull_requests_more: false,
+            commits: None,
+            commits_more: false,
+            commits_detail: None,
         }
     }
 }
@@ -251,6 +280,8 @@ fn encoded(text: &str) -> String {
 enum Stop {
     Unreadable(String),
     Refused(String),
+    /// GitHub answered one of the statuses the caller keeps apart (see `ask_or`).
+    Apart(u16),
 }
 
 impl Stop {
@@ -258,6 +289,10 @@ impl Stop {
         match self {
             Stop::Unreadable(detail) => Facts::not_read("unreadable", detail),
             Stop::Refused(detail) => Facts::not_read("refused", detail),
+            Stop::Apart(status) => Facts::not_read(
+                "unreadable",
+                format!("GitHub answered {status} where DevHQ did not expect it."),
+            ),
         }
     }
 }
@@ -268,6 +303,12 @@ fn refusal() -> Stop {
 
 /// The JSON of a successful answer to `what`, or why there is none.
 async fn ask(fetch: &impl Fetch, path: &str, what: &str) -> Result<Value, Stop> {
+    ask_or(fetch, path, what, &[]).await
+}
+
+/// `ask`, but a status among `apart` (never one that says the token has no requests left) is
+/// `Stop::Apart`, for the caller to keep apart from the reading's outcome.
+async fn ask_or(fetch: &impl Fetch, path: &str, what: &str, apart: &[u16]) -> Result<Value, Stop> {
     let answer = fetch
         .get(path)
         .await
@@ -283,6 +324,7 @@ async fn ask(fetch: &impl Fetch, path: &str, what: &str) -> Result<Value, Stop> 
         403 | 429 if answer.rate_limited => Err(Stop::Unreadable(
             "The token has no GitHub requests left this hour. Read again later.".into(),
         )),
+        status if apart.contains(&status) && status != 401 => Err(Stop::Apart(status)),
         401 => Err(Stop::Refused(
             "GitHub refused the token (401): it expired, was revoked or is not valid. Save a new one in Settings.".into(),
         )),
@@ -435,6 +477,62 @@ fn pull_requests(answer: &Value, owner: &str, name: &str) -> Result<Vec<PullRequ
         .collect()
 }
 
+/// A commit's name as GitHub gives it: 40 hexadecimal digits, kept in lowercase.
+fn sha(object: &Value) -> Result<String, Stop> {
+    let commit = text(object, "sha")?;
+    (commit.len() == 40 && commit.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then(|| commit.to_ascii_lowercase())
+        .ok_or_else(refusal)
+}
+
+fn commits(answer: &Value) -> Result<Vec<Commit>, Stop> {
+    items(answer)?
+        .iter()
+        .map(|item| {
+            let committer = item
+                .get("commit")
+                .and_then(|commit| commit.get("committer"))
+                .filter(|committer| committer.is_object())
+                .ok_or_else(refusal)?;
+            let parents = item
+                .get("parents")
+                .and_then(Value::as_array)
+                .filter(|parents| parents.len() <= MAX_PARENTS)
+                .ok_or_else(refusal)?
+                .iter()
+                .map(sha)
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(Commit {
+                commit: sha(item)?,
+                committed_at: time(committer, "date")?,
+                parents,
+            })
+        })
+        .collect()
+}
+
+/// The newest commits of `branch`, or why GitHub did not give them although it gave the rest.
+async fn branch_commits(
+    fetch: &impl Fetch,
+    base: &str,
+    branch: &str,
+) -> Result<Result<Vec<Commit>, String>, Stop> {
+    let path = format!(
+        "{base}/commits?sha={}&per_page={MAX_ITEMS}",
+        encoded(branch)
+    );
+    match ask_or(fetch, &path, "the default branch's commits", &[403, 404, 409]).await {
+        Ok(answer) => commits(&answer).map(Ok),
+        Err(Stop::Apart(409)) => Ok(Err(format!(
+            "GitHub answered that the repository has no commits on {branch} (409)."
+        ))),
+        Err(Stop::Apart(status)) => Ok(Err(format!(
+            "GitHub refused the default branch's commits to the token ({status}): give it read access to this repository's Contents."
+        ))),
+        Err(stop) => Err(stop),
+    }
+}
+
 async fn read_all(fetch: &impl Fetch, owner: &str, name: &str) -> Result<Facts, Stop> {
     let base = format!("/repos/{owner}/{name}");
     let repository = ask(fetch, &base, "the repository").await?;
@@ -458,6 +556,10 @@ async fn read_all(fetch: &impl Fetch, owner: &str, name: &str) -> Result<Facts, 
     let pull_requests = pull_requests(&pulls, owner, name)?;
     // A full page may hide more; GitHub does not count open pull requests in this answer.
     let pull_requests_more = pull_requests.len() == MAX_ITEMS;
+    let (commits, commits_detail) = match branch_commits(fetch, &base, &branch).await? {
+        Ok(commits) => (Some(commits), None),
+        Err(why) => (None, Some(plain_text(&why, 1000))),
+    };
     Ok(Facts {
         outcome: "read",
         detail: None,
@@ -466,6 +568,12 @@ async fn read_all(fetch: &impl Fetch, owner: &str, name: &str) -> Result<Facts, 
         workflows_more,
         pull_requests,
         pull_requests_more,
+        // A full page may hide older commits; GitHub does not count them in this answer.
+        commits_more: commits
+            .as_ref()
+            .is_some_and(|commits| commits.len() == MAX_ITEMS),
+        commits,
+        commits_detail,
     })
 }
 
@@ -529,6 +637,16 @@ pub(crate) mod tests {
     pub(crate) const RUNS: &str =
         "/repos/ana-ruiz/shop/actions/runs?branch=main&status=completed&per_page=100";
     pub(crate) const PULLS: &str = "/repos/ana-ruiz/shop/pulls?state=open&per_page=100";
+    pub(crate) const COMMITS: &str = "/repos/ana-ruiz/shop/commits?sha=main&per_page=100";
+
+    /// An invented commit numbered `id`, committed at `at`, with the parents numbered.
+    pub(crate) fn commit(id: u64, at: &str, parents: &[u64]) -> Value {
+        json!({
+            "sha": format!("{:040X}", id),
+            "commit": {"committer": {"name": "Ana Ruiz", "date": at}, "message": "Change"},
+            "parents": parents.iter().map(|parent| json!({"sha": format!("{:040x}", parent)})).collect::<Vec<_>>(),
+        })
+    }
 
     pub(crate) fn run(workflow: u64, name: &str, conclusion: &str, id: u64) -> Value {
         json!({
@@ -554,8 +672,8 @@ pub(crate) mod tests {
         })
     }
 
-    /// An invented repository with two workflows, one failing after a cancelled run, and one open
-    /// pull request.
+    /// An invented repository with two workflows, one failing after a cancelled run, one open
+    /// pull request and three commits on its default branch, the newest a merge.
     pub(crate) fn shop() -> Invented {
         Invented::default()
             .answer(
@@ -581,6 +699,15 @@ pub(crate) mod tests {
                     "Audit\u{0007} dependencies",
                     "2026-11-10T08:00:00Z"
                 )]),
+            )
+            .answer(
+                COMMITS,
+                200,
+                json!([
+                    commit(3, "2026-11-21T09:00:00Z", &[1, 2]),
+                    commit(2, "2026-11-19T09:00:00Z", &[1]),
+                    commit(1, "2026-11-18T09:00:00Z", &[]),
+                ]),
             )
     }
 
@@ -642,7 +769,69 @@ pub(crate) mod tests {
         // A control character in a title is kept as a space, never as itself.
         assert_eq!(facts.pull_requests[0].title, "Audit  dependencies");
         assert!(!facts.pull_requests_more);
-        assert_eq!(*fetch.asked.lock().unwrap(), [REPO, RUNS, PULLS]);
+        assert_eq!(*fetch.asked.lock().unwrap(), [REPO, RUNS, PULLS, COMMITS]);
+    }
+
+    #[test]
+    fn keeps_the_default_branchs_newest_commits_with_their_parents() {
+        let facts = read_now(&shop());
+        let commits = facts.commits.unwrap();
+        assert_eq!(commits.len(), 3);
+        // Kept in lowercase, whatever case GitHub writes them in.
+        assert_eq!(commits[0].commit, format!("{:040x}", 3));
+        assert_eq!(commits[0].committed_at, "2026-11-21T09:00:00Z");
+        assert_eq!(
+            commits[0].parents,
+            [format!("{:040x}", 1), format!("{:040x}", 2)]
+        );
+        assert!(commits[2].parents.is_empty());
+        assert!(!facts.commits_more);
+        assert_eq!(facts.commits_detail, None);
+        let full: Vec<Value> = (0..100)
+            .map(|id| commit(id + 1, "2026-11-18T09:00:00Z", &[]))
+            .collect();
+        let facts = read_now(&shop().answer(COMMITS, 200, json!(full)));
+        assert_eq!(facts.commits.unwrap().len(), 100);
+        assert!(facts.commits_more);
+    }
+
+    #[test]
+    fn keeps_the_rest_when_github_refuses_only_the_commits() {
+        for (status, says) in [
+            (403, "Contents"),
+            (404, "Contents"),
+            (409, "no commits on main"),
+        ] {
+            let facts = read_now(&shop().answer(COMMITS, status, json!({})));
+            assert_eq!(facts.outcome, "read", "{status}");
+            assert_eq!(facts.workflows.len(), 2, "{status}");
+            assert_eq!(facts.pull_requests.len(), 1, "{status}");
+            assert_eq!(facts.commits, None, "{status}");
+            assert!(!facts.commits_more, "{status}");
+            assert!(
+                facts.commits_detail.as_deref().unwrap().contains(says),
+                "{status}: {:?}",
+                facts.commits_detail
+            );
+        }
+        // A token GitHub refuses, a limit or no answer is about the whole reading.
+        for (fetch, outcome) in [
+            (shop().answer(COMMITS, 401, json!({})), "refused"),
+            (shop().answer(COMMITS, 500, json!({})), "unreadable"),
+            (
+                Invented {
+                    rate_limited: true,
+                    ..shop().answer(COMMITS, 403, json!({}))
+                },
+                "unreadable",
+            ),
+        ] {
+            let facts = read_now(&fetch);
+            assert_eq!(facts.outcome, outcome);
+            assert_eq!(facts.commits, None);
+            assert_eq!(facts.commits_detail, None);
+            assert!(facts.workflows.is_empty());
+        }
     }
 
     #[test]
@@ -652,10 +841,22 @@ pub(crate) mod tests {
             200,
             json!({"full_name": "ana-ruiz/shop", "default_branch": "x&per_page=1/../../evil#"}),
         );
+        let fetch = fetch
+            .answer(
+                "/repos/ana-ruiz/shop/actions/runs?branch=x%26per_page%3D1%2F..%2F..%2Fevil%23&status=completed&per_page=100",
+                200,
+                json!({"total_count": 0, "workflow_runs": []}),
+            )
+            .answer(PULLS, 200, json!([]));
         read_now(&fetch);
+        let asked = fetch.asked.lock().unwrap();
         assert_eq!(
-            fetch.asked.lock().unwrap()[1],
+            asked[1],
             "/repos/ana-ruiz/shop/actions/runs?branch=x%26per_page%3D1%2F..%2F..%2Fevil%23&status=completed&per_page=100"
+        );
+        assert_eq!(
+            asked[3],
+            "/repos/ana-ruiz/shop/commits?sha=x%26per_page%3D1%2F..%2F..%2Fevil%23&per_page=100"
         );
     }
 
@@ -792,6 +993,36 @@ pub(crate) mod tests {
                 "an answer too large",
                 shop().raw(PULLS, 200, vec![b' '; MAX_ANSWER + 1]),
             ),
+            ("commits that are not a list", shop().answer(COMMITS, 200, json!({}))),
+            ("too many commits", {
+                let commits: Vec<Value> = (0..101)
+                    .map(|id| commit(id + 1, "2026-11-18T09:00:00Z", &[]))
+                    .collect();
+                shop().answer(COMMITS, 200, json!(commits))
+            }),
+            ("a short commit name", {
+                let mut other = commit(1, "2026-11-18T09:00:00Z", &[]);
+                other["sha"] = json!("abc123");
+                shop().answer(COMMITS, 200, json!([other]))
+            }),
+            ("a parent that is not a commit", {
+                let mut other = commit(2, "2026-11-18T09:00:00Z", &[]);
+                other["parents"] = json!([{"sha": "../../evil"}]);
+                shop().answer(COMMITS, 200, json!([other]))
+            }),
+            ("too many parents", {
+                let parents: Vec<u64> = (1..=65).collect();
+                shop().answer(COMMITS, 200, json!([commit(99, "2026-11-18T09:00:00Z", &parents)]))
+            }),
+            ("a commit without a committer", {
+                let mut other = commit(1, "2026-11-18T09:00:00Z", &[]);
+                other["commit"]["committer"] = Value::Null;
+                shop().answer(COMMITS, 200, json!([other]))
+            }),
+            (
+                "a committed time without a zone",
+                shop().answer(COMMITS, 200, json!([commit(1, "2026-11-18 09:00", &[])])),
+            ),
         ];
         for (what, fetch) in hostile {
             let facts = read_now(&fetch);
@@ -801,6 +1032,7 @@ pub(crate) mod tests {
                 "{what}"
             );
             assert_eq!(facts.default_branch, None, "{what}");
+            assert_eq!(facts.commits, None, "{what}");
         }
     }
 

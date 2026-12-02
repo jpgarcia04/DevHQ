@@ -12,6 +12,7 @@ import {
   sizeText,
   versionText,
 } from './installations'
+import { againstMainText } from './against-main'
 import { InstallationsOverview } from './installations-overview'
 import type {
   Installation,
@@ -84,6 +85,7 @@ function installation(referenceId: string, facts: Partial<Installation> = {}): I
     version: null,
     build: null,
     againstCopy: null,
+    againstMain: null,
     ...facts,
   }
 }
@@ -270,6 +272,34 @@ describe('what the window says of installations', () => {
     expect(againstCopyText({ ...against, state: 'head' })).toMatch(/the one HEAD was on/)
     expect(againstCopyText({ ...against, state: 'newer_commits' })).toMatch(
       /may or may not be in the installed build/,
+    )
+  })
+
+  it('says what the default branch on GitHub had after the build, and never more than it read', () => {
+    const against = {
+      state: 'behind' as const,
+      commits: 3,
+      atLeast: false,
+      repositoryReferenceId: 'notes-repo',
+      githubReadingId: 'github-1',
+      branch: 'main',
+      newestCommit: 'fedcba9876543210fedcba9876543210fedcba98',
+      comparedCommit: '3f9c2ab',
+    }
+    expect(againstMainText(against, 'installation')).toBe(
+      'The file declared commit 3f9c2ab; main on GitHub had 3 commits after it, up to fedcba987654. They were not installed.',
+    )
+    expect(
+      againstMainText(
+        { ...against, state: 'newer_commits', commits: 100, atLeast: true, comparedCommit: null },
+        'installation',
+      ),
+    ).toMatch(/at least 100 commits of main on GitHub were dated after .* may or may not be in/)
+    expect(againstMainText({ ...against, comparedCommit: '0123456789abcdef' }, 'localCopy')).toBe(
+      'On GitHub, main had 3 commits that HEAD (0123456789ab) did not have, up to fedcba987654: they were waiting to be pulled.',
+    )
+    expect(againstMainText({ ...against, state: 'unknown', commits: null }, 'localCopy')).toMatch(
+      /not among the commits .* may be older, on another branch or newer/,
     )
   })
 

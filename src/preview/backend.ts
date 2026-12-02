@@ -248,6 +248,7 @@ export function installations(
           version: compared,
           build: read ? buildSince(read, own.slice(1)) : null,
           againstCopy: null,
+          againstMain: null,
         }
       }),
   )
@@ -407,6 +408,7 @@ export function localCopies(
             (latest.path !== reference.target || latest.machineId !== reference.machineId),
           repository,
           localWork: latest !== null && holdsLocalWork(latest),
+          againstMain: null,
         }
       })
   })
@@ -545,8 +547,8 @@ export function previewBackend(database: PreviewDatabase) {
       database: `${folder}\\inventory.sqlite3`,
       storedAt: null,
       state: 'current',
-      storedVersion: 15,
-      version: 15,
+      storedVersion: 16,
+      version: 16,
       message:
         "DevHQ serves this inventory: it is in this DevHQ's schema, with nothing to upgrade.",
       upgradable: false,

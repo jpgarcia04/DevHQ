@@ -86,7 +86,7 @@ nunca como algo que se interprete.
 Es lo que rompe una regla, así que se fija aquí entera.
 
 - **Un token de grano fino de GitHub**, que la persona crea en su cuenta, limitado a los repositorios
-  que elija y con permisos de solo lectura: `Metadata`, `Actions` y `Pull requests`. Con él GitHub no
+  que elija y con permisos de solo lectura: `Metadata`, `Actions` y `Pull requests` (y, desde el 2 dic 2026, `Contents`). Con él GitHub no
   deja escribir nada, ni siquiera por error. Es gratis, no gasta minutos de Actions y permite 5.000
   consultas por hora; una lectura cuesta unas tres por repositorio. Caduca cuando la persona elija (un
   año como mucho), y entonces las lecturas pasan a `not_found` con el motivo.
@@ -149,3 +149,31 @@ persona.
 - Una dirección de GitHub con `.git` al final, como la de clonar, también se lee.
 - La puerta no pide lecturas de GitHub (no alcanza el token) y el historial de lecturas todavía no se
   muestra en la ventana: es lo siguiente si hace falta.
+
+## Lo que la rama principal tenía después (2 dic 2026)
+
+Con la lectura de GitHub, DevHQ seguía comparando lo instalado solo con la copia local de la misma
+máquina, y esa copia no sabe lo que se fusionó en GitHub hasta que alguien trae los cambios. En un
+ecosistema cuyos cambios se fusionan desde sesiones en la nube, DevHQ podía decir que lo instalado era
+lo de la copia mientras la rama principal llevaba días por delante de las dos. La pregunta que se hacía
+a mano era siempre la misma: ¿qué hay que traer o reinstalar?
+
+La persona eligió responderla con una cuarta pregunta a GitHub, sin prueba a mano previa porque el día
+de la decisión todo estaba al día y no había nada que mirar: los 100 commits más recientes de la rama
+principal, con sus padres, guardados en la lectura (esquema v16). Con ellos DevHQ compara, sin leer
+nada más, cada copia y cada instalación de un sistema con un solo repositorio en GitHub, y da un motivo
+nuevo, `main_ahead`, justo después de `not_installed`. Lo que se decidió:
+
+- **Pide `Contents` de solo lectura.** Es el permiso que da los commits. Sin él, la lectura guarda lo
+  demás y dice qué falta, para que añadirlo pueda hacerse antes o después de instalar.
+- **Se cuenta por los padres, no por las fechas.** Un commit antiguo de una rama que se fusionó después
+  no lo tiene una copia anterior a la fusión, aunque su fecha sea anterior a la de su HEAD. Si el
+  recorrido llega a un commit que DevHQ no leyó, la cuenta es un mínimo y lo dice.
+- **Sin commit declarado, solo fechas.** Solo DevHQ escribe su commit en el ejecutable; para las demás
+  aplicaciones se cuentan los commits confirmados después de la fecha del archivo, que pueden estar o no
+  en la build. En una aplicación cuya interfaz llega con `git pull` y cuyo ejecutable cambia poco, esto
+  dirá casi siempre que hay commits más nuevos: se aceptó así, y se afinará si estorba.
+- **Nada que no se pudo comparar se presenta como al día**: un HEAD que no está entre los commits leídos
+  (más antiguo, de otra rama, o más nuevo que la lectura) es `unknown`, no `same`.
+- **Ni la ventana ni la puerta reciben la lista de commits**, solo el más nuevo, cuántos se guardaron y
+  la comparación: cien commits por repositorio no le dicen nada a un modelo pequeño y le quitan espacio.

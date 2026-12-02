@@ -6,6 +6,7 @@ import type { EntityRef } from '@/domain/models'
 import { counted } from '@/shared/count'
 import { formatDateTime, relativeTime } from '@/shared/time'
 import { cn } from '@/shared/utils'
+import { AgainstMainLine } from './against-main-line'
 import { MachineName } from './copy-readings'
 import {
   againstCopyText,
@@ -217,6 +218,7 @@ export function InstallationReadingView({ installation }: { installation: Instal
               {againstCopyText(installation.againstCopy)}
             </p>
           )}
+          <AgainstMainLine against={installation.againstMain} kind="installation" />
         </>
       ) : (
         <p className="text-[11px] text-muted-foreground">

@@ -1,12 +1,14 @@
-//! Readings of GitHub repositories as DevHQ keeps them (`github_readings`, v15), the repositories
-//! every read of the inventory carries, and the use case that reads them when asked.
+//! Readings of GitHub repositories as DevHQ keeps them (`github_readings`, v15, with the default
+//! branch's commits from v16), the repositories every read of the inventory carries, what the
+//! default branch held that a local copy or an installed build did not (`compare_with_main`), and
+//! the use case that reads them when asked.
 //!
 //! Like a reading of a local copy, a reading is evidence of its own, never health: it enters neither
 //! the attention list nor coverage, and it has no validity. It says what GitHub answered at one
 //! moment, which is always shown. It copies the reference and the address it read, so editing or
 //! removing the reference never rewrites it, and it makes its system's history.
 
-use super::{read, repository, Facts, Fetch, PullRequest, Workflow, READER};
+use super::{read, repository, Commit, Facts, Fetch, PullRequest, Workflow, READER};
 use crate::inventory::{self, open_current, ApiError, Application, Resource};
 use crate::records::{now_ms, time_at, Actor, Subject};
 use rusqlite::{params, Row, Transaction};
@@ -43,9 +45,31 @@ pub struct GithubReading {
     pub workflows_more: Option<bool>,
     pub pull_requests: Option<Vec<PullRequest>>,
     pub pull_requests_more: Option<bool>,
+    /// The default branch's newest commits, newest first; None when the reading was not read, was
+    /// made before v16 or GitHub did not give them (`commits_detail`). Only DevHQ compares them
+    /// (`compare_with_main`): neither the window nor an agent receives the list, only its newest
+    /// commit and how many were kept.
+    #[serde(skip)]
+    pub commits: Option<Vec<Commit>>,
+    /// The default branch's newest commit, when commits were read.
+    pub newest_commit: Option<NewestCommit>,
+    /// How many commits were kept (at most 100), and whether the page was full.
+    pub commits_kept: Option<i64>,
+    pub commits_more: Option<bool>,
+    /// Why a reading that read the rest holds no commits.
+    pub commits_detail: Option<String>,
 }
 
-const SELECT: &str = "SELECT id, application_id, resource_id, reference_id, repository, source, reader, agent, observed_at, recorded_at, outcome, detail, default_branch, workflows, workflows_more, pull_requests, pull_requests_more FROM github_readings";
+/// The newest commit of a default branch at a reading.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(serde::Deserialize))]
+#[serde(rename_all = "camelCase")]
+pub struct NewestCommit {
+    pub commit: String,
+    pub committed_at: String,
+}
+
+const SELECT: &str = "SELECT id, application_id, resource_id, reference_id, repository, source, reader, agent, observed_at, recorded_at, outcome, detail, default_branch, workflows, workflows_more, pull_requests, pull_requests_more, commits, commits_more, commits_detail FROM github_readings";
 
 /// A list kept as JSON, which Rust checked before writing it. One that does not read back is a
 /// damaged record, never an empty list.
@@ -63,7 +87,19 @@ fn list<T: serde::de::DeserializeOwned>(row: &Row, index: usize) -> rusqlite::Re
 }
 
 fn from_row(row: &Row) -> rusqlite::Result<GithubReading> {
+    let commits: Option<Vec<Commit>> = list(row, 17)?;
     Ok(GithubReading {
+        newest_commit: commits
+            .as_ref()
+            .and_then(|commits| commits.first())
+            .map(|newest| NewestCommit {
+                commit: newest.commit.clone(),
+                committed_at: newest.committed_at.clone(),
+            }),
+        commits_kept: commits.as_ref().map(|commits| commits.len() as i64),
+        commits,
+        commits_more: row.get(18)?,
+        commits_detail: row.get(19)?,
         id: row.get(0)?,
         subject: Subject::from_columns(row.get(1)?, row.get(2)?)?,
         reference_id: row.get(3)?,
@@ -156,6 +192,214 @@ pub(crate) fn repositories(
     Ok(found)
 }
 
+/// What the default branch on GitHub held, at its newest reading, that a local copy or an installed
+/// build did not (see `compare_with_main`).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(serde::Deserialize))]
+#[serde(rename_all = "camelCase")]
+pub struct AgainstMain {
+    /// `same`: the copy's HEAD, or the commit the installed file declared, was the branch's newest
+    /// commit. `behind`: it was an older commit of the branch, and the branch held `commits` commits
+    /// it did not. `newer_commits`: the file declared no commit, and `commits` commits of the branch
+    /// were committed after the file was last modified; they may or may not be in it.
+    /// `not_newer`: it declared none and no commit of the branch was newer than the file.
+    /// `unknown`: neither comparison was possible: the commit was not among the newest commits
+    /// DevHQ read (older, on another branch, or newer than the reading), or no time to compare.
+    pub state: String,
+    /// With `behind` and `newer_commits`: how many commits.
+    pub commits: Option<i64>,
+    /// `commits` is a lower bound: the branch may hold more that DevHQ did not read.
+    pub at_least: bool,
+    /// The repository compared with, the reading it rests on, its default branch and that
+    /// branch's newest commit then.
+    pub repository_reference_id: String,
+    pub github_reading_id: String,
+    pub branch: String,
+    pub newest_commit: String,
+    /// What was compared: the copy's HEAD, or the commit the file declared, as written.
+    pub compared_commit: Option<String>,
+}
+
+/// Where `commit` (a full commit or a prefix of 7 or more digits) is among `commits`, if it names
+/// exactly one of them.
+fn position(commits: &[Commit], commit: &str) -> Option<usize> {
+    let commit = commit.to_ascii_lowercase();
+    let mut found = commits
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| item.commit.starts_with(&commit));
+    let first = found.next()?.0;
+    found.next().is_none().then_some(first)
+}
+
+/// How many of `commits` (newest first, the branch's newest commit first) the commit at `at` did
+/// not hold, walking parents from the branch's newest commit; and whether the walk reached a parent
+/// DevHQ did not read, so that the branch may hold more.
+fn not_held(commits: &[Commit], at: usize) -> (i64, bool) {
+    use std::collections::{HashMap, HashSet};
+    let index: HashMap<&str, usize> = commits
+        .iter()
+        .enumerate()
+        .map(|(position, item)| (item.commit.as_str(), position))
+        .collect();
+    // What the commit held among those read: itself and its ancestors.
+    let mut held = HashSet::from([at]);
+    let mut stack = vec![at];
+    while let Some(next) = stack.pop() {
+        for parent in &commits[next].parents {
+            if let Some(&parent) = index.get(parent.as_str()) {
+                if held.insert(parent) {
+                    stack.push(parent);
+                }
+            }
+        }
+    }
+    let mut missing = HashSet::new();
+    let mut more = false;
+    let mut stack = vec![0];
+    if !held.contains(&0) {
+        missing.insert(0);
+    } else {
+        stack.clear();
+    }
+    while let Some(next) = stack.pop() {
+        for parent in &commits[next].parents {
+            match index.get(parent.as_str()) {
+                Some(parent) if held.contains(parent) => {}
+                Some(&parent) => {
+                    if missing.insert(parent) {
+                        stack.push(parent);
+                    }
+                }
+                None => more = true,
+            }
+        }
+    }
+    (missing.len() as i64, more)
+}
+
+/// Compares each local copy and each read installation with the newest reading of the repository
+/// on GitHub its system declares, when the system declares exactly one, that reading was of the
+/// address the reference names now and it holds the default branch's commits. A copy is compared
+/// only when its remotes match a declared repository (`LocalCopy::repository`): its HEAD, by its
+/// whole commit. An installation, by the commit its file declared, by prefix; without one, by the
+/// file's modification time against the commits' dates, which says only that newer commits
+/// existed, never that they are missing from the build. Nothing is read to compare: reading the
+/// copy, the file or GitHub again changes the result.
+pub(crate) fn compare_with_main(
+    copies: &mut [crate::local_copies::readings::LocalCopy],
+    installations: &mut [crate::installations::readings::Installation],
+    repositories: &[GithubRepository],
+) {
+    let main_of = |subject: &Subject| {
+        let mut declared = repositories.iter().filter(|item| &item.subject == subject);
+        let only = declared.next()?;
+        if declared.next().is_some() || only.moved_since_read {
+            return None;
+        }
+        let reading = only
+            .latest
+            .as_ref()
+            .filter(|reading| reading.outcome == "read")?;
+        let commits = reading
+            .commits
+            .as_ref()
+            .filter(|commits| !commits.is_empty())?;
+        Some((only, reading, commits))
+    };
+    let compared = |repository: &GithubRepository,
+                    reading: &GithubReading,
+                    commits: &[Commit],
+                    state: &str,
+                    count: Option<(i64, bool)>,
+                    compared_commit: Option<String>| AgainstMain {
+        state: state.to_owned(),
+        commits: count.map(|(count, _)| count),
+        at_least: count.is_some_and(|(_, more)| more),
+        repository_reference_id: repository.reference_id.clone(),
+        github_reading_id: reading.id.clone(),
+        branch: reading.default_branch.clone().unwrap_or_default(),
+        newest_commit: commits[0].commit.clone(),
+        compared_commit,
+    };
+    let by_commit = |commits: &[Commit], commit: &str| match position(commits, commit) {
+        Some(0) => ("same", None),
+        Some(at) => ("behind", Some(not_held(commits, at))),
+        None => ("unknown", None),
+    };
+    for copy in copies.iter_mut() {
+        let Some(reading) = copy
+            .latest
+            .as_ref()
+            .filter(|reading| reading.outcome == "read")
+        else {
+            continue;
+        };
+        if copy.repository.as_deref() != Some("matches") {
+            continue;
+        }
+        let Some((repository, github, commits)) = main_of(&copy.subject) else {
+            continue;
+        };
+        let (state, count) = match &reading.head {
+            Some(head) => by_commit(commits, head),
+            None => ("unknown", None),
+        };
+        copy.against_main = Some(compared(
+            repository,
+            github,
+            commits,
+            state,
+            count,
+            reading.head.clone(),
+        ));
+    }
+    for installation in installations.iter_mut() {
+        let Some(read) = installation
+            .latest
+            .as_ref()
+            .filter(|reading| reading.outcome == "read")
+        else {
+            continue;
+        };
+        let Some((repository, github, commits)) = main_of(&installation.subject) else {
+            continue;
+        };
+        let declared = read
+            .product_version
+            .as_deref()
+            .and_then(crate::installations::readings::declared_commit);
+        let (state, count) = match &declared {
+            Some(commit) => by_commit(commits, commit),
+            None => {
+                let modified = read
+                    .modified_at
+                    .as_deref()
+                    .and_then(|at| crate::records::parse_time(at, "").ok());
+                let dates: Option<Vec<i64>> = commits
+                    .iter()
+                    .map(|item| crate::records::parse_time(&item.committed_at, "").ok())
+                    .collect();
+                match (modified, dates) {
+                    (Some(modified), Some(dates)) => {
+                        let newer = dates.iter().filter(|at| **at > modified).count();
+                        if newer == 0 {
+                            ("not_newer", None)
+                        } else {
+                            let more = github.commits_more == Some(true) && newer == dates.len();
+                            ("newer_commits", Some((newer as i64, more)))
+                        }
+                    }
+                    _ => ("unknown", None),
+                }
+            }
+        };
+        installation.against_main = Some(compared(
+            repository, github, commits, state, count, declared,
+        ));
+    }
+}
+
 /// A repository DevHQ was asked to read: which reference, of which system, and its address.
 #[derive(Debug, Clone)]
 pub(crate) struct Target {
@@ -206,12 +450,28 @@ pub(crate) fn store(
     } else {
         (None, None)
     };
+    // Only a reading that read the rest holds commits or says why it has none.
+    let commits = match (read, &facts.commits) {
+        (true, Some(commits)) => Some(json(serde_json::to_string(commits))?),
+        _ => None,
+    };
+    let commits_more = (read && facts.commits.is_some()).then_some(facts.commits_more);
+    let commits_detail = if read && facts.commits.is_none() {
+        Some(
+            facts
+                .commits_detail
+                .clone()
+                .unwrap_or_else(|| "GitHub did not give the default branch's commits.".into()),
+        )
+    } else {
+        None
+    };
     let id = Uuid::new_v4().to_string();
     tx.execute(
         "INSERT INTO github_readings (id, application_id, resource_id, reference_id, repository, source, reader, agent,
              observed_at, recorded_at, outcome, detail, default_branch, workflows, workflows_more, pull_requests,
-             pull_requests_more)
-         VALUES (?1, ?2, ?3, ?4, ?5, 'github', ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+             pull_requests_more, commits, commits_more, commits_detail)
+         VALUES (?1, ?2, ?3, ?4, ?5, 'github', ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
         params![
             id,
             application_id,
@@ -229,6 +489,9 @@ pub(crate) fn store(
             read.then_some(facts.workflows_more),
             pull_requests,
             read.then_some(facts.pull_requests_more),
+            commits,
+            commits_more,
+            commits_detail,
         ],
     )
     .map_err(ApiError::database)?;
@@ -498,6 +761,325 @@ mod tests {
         assert_eq!(
             of(&snapshot, &ids[0]).latest.as_ref(),
             Some(&kept.readings[0])
+        );
+        let reading = &kept.readings[0];
+        assert_eq!(reading.commits.as_ref().map(Vec::len), Some(3));
+        assert_eq!(reading.commits_kept, Some(3));
+        assert_eq!(reading.commits_more, Some(false));
+        assert_eq!(reading.commits_detail, None);
+        assert_eq!(
+            reading
+                .newest_commit
+                .as_ref()
+                .map(|newest| newest.committed_at.as_str()),
+            Some("2026-11-21T09:00:00Z")
+        );
+        // The window and an agent see the newest commit and how many, never the whole list.
+        let shown = serde_json::to_value(reading).unwrap();
+        assert!(shown.get("commits").is_none());
+    }
+
+    #[test]
+    fn a_reading_without_the_commits_keeps_the_rest_and_says_why() {
+        let (path, ids) = inventory();
+        let targets = targets(&path, None).unwrap();
+        let fetch = shop().answer(crate::github::tests::COMMITS, 403, json!({}));
+        let kept = block(read_github(&path, &fetch, targets, &Actor::Person)).unwrap();
+        let snapshot = crate::inventory::list(&path).unwrap();
+        let reading = of(&snapshot, &ids[0]).latest.clone().unwrap();
+        assert_eq!(reading, kept.readings[0]);
+        assert_eq!(reading.outcome, "read");
+        assert_eq!(reading.workflows.as_ref().map(Vec::len), Some(2));
+        assert_eq!(
+            (&reading.commits, reading.commits_kept, reading.commits_more),
+            (&None, None, None)
+        );
+        assert!(reading.commits_detail.unwrap().contains("Contents"));
+    }
+}
+
+#[cfg(test)]
+mod against_main {
+    use super::*;
+    use crate::installations::readings::{Installation, InstallationReading};
+    use crate::local_copies::readings::{CopyReading, LocalCopy};
+    use serde_json::json;
+
+    /// A commit made of `id`'s hexadecimal digits, so that a short prefix names only it.
+    fn sha(id: u64) -> String {
+        format!("{id:x}").repeat(40)[..40].to_owned()
+    }
+
+    /// A commit numbered `id`, committed on 1 December 2026 at `hour`, with the parents numbered.
+    fn commit(id: u64, hour: u32, parents: &[u64]) -> Commit {
+        Commit {
+            commit: sha(id),
+            committed_at: format!("2026-12-01T{hour:02}:00:00Z"),
+            parents: parents.iter().map(|parent| sha(*parent)).collect(),
+        }
+    }
+
+    fn notes() -> Subject {
+        Subject::Application { id: "notes".into() }
+    }
+
+    fn on_github(commits: Vec<Commit>, more: bool) -> GithubRepository {
+        GithubRepository {
+            reference_id: "notes-repo".into(),
+            subject: notes(),
+            repository: "https://github.com/ana-ruiz/atlas-notes".into(),
+            latest: Some(GithubReading {
+                id: "github-1".into(),
+                subject: notes(),
+                reference_id: "notes-repo".into(),
+                repository: "https://github.com/ana-ruiz/atlas-notes".into(),
+                source: "github".into(),
+                reader: READER.into(),
+                agent: None,
+                observed_at: "2026-12-01T20:00:00Z".into(),
+                recorded_at: "2026-12-01T20:00:00Z".into(),
+                outcome: "read".into(),
+                detail: None,
+                default_branch: Some("main".into()),
+                workflows: Some(Vec::new()),
+                workflows_more: Some(false),
+                pull_requests: Some(Vec::new()),
+                pull_requests_more: Some(false),
+                newest_commit: None,
+                commits_kept: Some(commits.len() as i64),
+                commits: Some(commits),
+                commits_more: Some(more),
+                commits_detail: None,
+            }),
+            moved_since_read: false,
+        }
+    }
+
+    fn copy(head: Option<String>, repository: &str) -> LocalCopy {
+        let latest: CopyReading = serde_json::from_value(json!({
+            "id": "copy-reading", "subject": { "type": "application", "id": "notes" },
+            "referenceId": "notes-copy", "machineId": "laptop", "path": "C:\\src\\notes",
+            "source": "read", "reader": "test", "observedAt": "2026-12-01T19:00:00Z",
+            "recordedAt": "2026-12-01T19:00:00Z", "outcome": "read", "head": head,
+            "branch": "main",
+        }))
+        .unwrap();
+        LocalCopy {
+            reference_id: "notes-copy".into(),
+            subject: notes(),
+            machine_id: "laptop".into(),
+            path: latest.path.clone(),
+            latest: Some(latest),
+            moved_since_read: false,
+            repository: Some(repository.into()),
+            local_work: false,
+            against_main: None,
+        }
+    }
+
+    fn installed(version: &str, modified_at: &str) -> Installation {
+        let latest: InstallationReading = serde_json::from_value(json!({
+            "id": "installed-reading", "subject": { "type": "application", "id": "notes" },
+            "referenceId": "notes-installed", "machineId": "laptop",
+            "path": "C:\\Program Files\\Notes\\notes.exe", "source": "read", "reader": "test",
+            "observedAt": "2026-12-01T19:00:00Z", "recordedAt": "2026-12-01T19:00:00Z",
+            "outcome": "read", "productVersion": version, "modifiedAt": modified_at,
+        }))
+        .unwrap();
+        Installation {
+            reference_id: "notes-installed".into(),
+            subject: notes(),
+            machine_id: "laptop".into(),
+            path: latest.path.clone(),
+            latest: Some(latest),
+            moved_since_read: false,
+            version: None,
+            build: None,
+            against_copy: None,
+            against_main: None,
+        }
+    }
+
+    /// `(state, commits, at least)` of a copy whose HEAD is `head`, against `repositories`.
+    fn of_copy(
+        head: Option<String>,
+        repositories: &[GithubRepository],
+    ) -> Option<(String, Option<i64>, bool)> {
+        let mut copies = [copy(head, "matches")];
+        compare_with_main(&mut copies, &mut [], repositories);
+        copies[0]
+            .against_main
+            .as_ref()
+            .map(|against| (against.state.clone(), against.commits, against.at_least))
+    }
+
+    fn of_installation(
+        version: &str,
+        modified_at: &str,
+        repositories: &[GithubRepository],
+    ) -> Option<(String, Option<i64>, bool)> {
+        let mut installations = [installed(version, modified_at)];
+        compare_with_main(&mut [], &mut installations, repositories);
+        installations[0]
+            .against_main
+            .as_ref()
+            .map(|against| (against.state.clone(), against.commits, against.at_least))
+    }
+
+    fn state(
+        state: &str,
+        commits: Option<i64>,
+        at_least: bool,
+    ) -> Option<(String, Option<i64>, bool)> {
+        Some((state.to_owned(), commits, at_least))
+    }
+
+    /// 5 ← 4 ← 3 ← 2 ← 1, newest first.
+    fn linear() -> Vec<GithubRepository> {
+        vec![on_github(
+            vec![
+                commit(5, 15, &[4]),
+                commit(4, 14, &[3]),
+                commit(3, 13, &[2]),
+                commit(2, 12, &[1]),
+                commit(1, 11, &[]),
+            ],
+            false,
+        )]
+    }
+
+    #[test]
+    fn counts_the_commits_of_the_default_branch_a_copy_did_not_have() {
+        let main = linear();
+        assert_eq!(of_copy(Some(sha(5)), &main), state("same", None, false));
+        assert_eq!(
+            of_copy(Some(sha(3)), &main),
+            state("behind", Some(2), false)
+        );
+        assert_eq!(
+            of_copy(Some(sha(1)), &main),
+            state("behind", Some(4), false)
+        );
+        // Not among them: older, on another branch or newer than the reading. Never «same».
+        assert_eq!(of_copy(Some(sha(9)), &main), state("unknown", None, false));
+        assert_eq!(of_copy(None, &main), state("unknown", None, false));
+        let mut copies = [copy(Some(sha(3)), "matches")];
+        compare_with_main(&mut copies, &mut [], &main);
+        let against = copies[0].against_main.clone().unwrap();
+        assert_eq!(
+            (
+                against.repository_reference_id.as_str(),
+                against.github_reading_id.as_str(),
+                against.branch.as_str(),
+                against.newest_commit,
+                against.compared_commit
+            ),
+            ("notes-repo", "github-1", "main", sha(5), Some(sha(3)))
+        );
+    }
+
+    #[test]
+    fn a_merged_branch_counts_by_its_parents_not_by_its_dates() {
+        // 6 merges 5 (an older commit of a branch) into 4; the copy is at 4, so it lacks 6 and 5,
+        // although 5 was committed before 4.
+        let main = vec![on_github(
+            vec![
+                commit(6, 16, &[4, 5]),
+                commit(4, 14, &[3]),
+                commit(3, 13, &[2]),
+                commit(5, 12, &[2]),
+                commit(2, 11, &[]),
+            ],
+            false,
+        )];
+        assert_eq!(
+            of_copy(Some(sha(4)), &main),
+            state("behind", Some(2), false)
+        );
+        assert_eq!(
+            of_copy(Some(sha(5)), &main),
+            state("behind", Some(3), false)
+        );
+        // A branch whose start DevHQ did not read: the branch may hold more.
+        let main = vec![on_github(
+            vec![
+                commit(6, 16, &[4, 5]),
+                commit(4, 14, &[3]),
+                commit(5, 12, &[99]),
+            ],
+            true,
+        )];
+        assert_eq!(of_copy(Some(sha(4)), &main), state("behind", Some(2), true));
+    }
+
+    #[test]
+    fn compares_only_with_the_one_repository_read_where_the_copy_points() {
+        let main = linear();
+        let mut copies = [copy(Some(sha(3)), "differs")];
+        compare_with_main(&mut copies, &mut [], &main);
+        assert_eq!(copies[0].against_main, None);
+        let mut two = linear();
+        two.push(GithubRepository {
+            reference_id: "notes-mirror".into(),
+            ..linear().remove(0)
+        });
+        assert_eq!(of_copy(Some(sha(3)), &two), None);
+        let mut moved = linear();
+        moved[0].moved_since_read = true;
+        assert_eq!(of_copy(Some(sha(3)), &moved), None);
+        // A reading made before v16, or without the commits GitHub refused, compares nothing.
+        let mut without = linear();
+        let reading = without[0].latest.as_mut().unwrap();
+        reading.commits = None;
+        reading.commits_detail = Some("refused".into());
+        assert_eq!(of_copy(Some(sha(3)), &without), None);
+        let mut refused = linear();
+        refused[0].latest.as_mut().unwrap().outcome = "refused".into();
+        assert_eq!(of_copy(Some(sha(3)), &refused), None);
+        let mut elsewhere = linear();
+        elsewhere[0].subject = Subject::Application { id: "shop".into() };
+        assert_eq!(of_copy(Some(sha(3)), &elsewhere), None);
+    }
+
+    #[test]
+    fn compares_an_installed_build_by_its_commit_or_else_by_its_date() {
+        let main = linear();
+        let commit3: String = sha(3).chars().take(12).collect();
+        let modified = "2026-12-01T09:00:00Z";
+        assert_eq!(
+            of_installation(&format!("0.2.6+{commit3}"), modified, &main),
+            state("behind", Some(2), false)
+        );
+        assert_eq!(
+            of_installation(&format!("0.2.6+{}.dirty", sha(5)), modified, &main),
+            state("same", None, false)
+        );
+        assert_eq!(
+            of_installation("0.2.6+abcdef1", modified, &main),
+            state("unknown", None, false)
+        );
+        // Without a commit: the commits dated after the file, which may or may not be in it.
+        assert_eq!(
+            of_installation("0.0.6", "2026-12-01T12:30:00Z", &main),
+            state("newer_commits", Some(3), false)
+        );
+        assert_eq!(
+            of_installation("0.0.6", "2026-12-01T15:00:00Z", &main),
+            state("not_newer", None, false)
+        );
+        assert_eq!(
+            of_installation("0.0.6", "2026-12-01T09:00:00Z", &main),
+            state("newer_commits", Some(5), false)
+        );
+        let mut more = linear();
+        more[0].latest.as_mut().unwrap().commits_more = Some(true);
+        assert_eq!(
+            of_installation("0.0.6", "2026-12-01T09:00:00Z", &more),
+            state("newer_commits", Some(5), true)
+        );
+        assert_eq!(
+            of_installation("0.0.6", "2026-12-01T12:30:00Z", &more),
+            state("newer_commits", Some(3), false)
         );
     }
 }

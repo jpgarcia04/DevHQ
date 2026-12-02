@@ -9,7 +9,7 @@
       "referenceId": "shop-repo",
       "repository": "https://github.com/me/platform",
       "source": "github",
-      "reader": "DevHQ GitHub reader 1 (REST 2022-11-28)",
+      "reader": "DevHQ GitHub reader 2 (REST 2022-11-28)",
       "agent": null,
       "observedAt": "2026-01-01T09:30:00Z",
       "recordedAt": "2026-01-01T09:30:00Z",
@@ -35,7 +35,14 @@
           "address": "https://github.com/me/platform/pull/41"
         }
       ],
-      "pullRequestsMore": false
+      "pullRequestsMore": false,
+      "newestCommit": {
+        "commit": "fedcba9876543210fedcba9876543210fedcba98",
+        "committedAt": "2026-01-01T09:10:00Z"
+      },
+      "commitsKept": 2,
+      "commitsMore": false,
+      "commitsDetail": null
     }
   ],
   "failures": [
