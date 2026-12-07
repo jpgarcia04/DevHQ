@@ -9,6 +9,7 @@
 //! window's commands, with the same validation, limits and transactions.
 
 mod arguments;
+mod brief;
 mod writes;
 
 use crate::access;
@@ -267,8 +268,12 @@ impl Session {
         match name {
             // Always answered, so that an agent can tell the person how to open the gate.
             "status" => self.status(),
-            "attention" => self.allow("read").and_then(|()| self.attention()),
-            "list_systems" => self.allow("read").and_then(|()| self.list_systems()),
+            "attention" => self
+                .allow("read")
+                .and_then(|()| self.attention(brief(arguments))),
+            "list_systems" => self
+                .allow("read")
+                .and_then(|()| self.list_systems(brief(arguments))),
             "get_system" => self.allow("read").and_then(|()| self.get_system(arguments)),
             "history" => self.allow("read").and_then(|()| self.history(arguments)),
             // Configuration changes check the access inside their own transaction (adding and
@@ -447,7 +452,7 @@ impl Session {
         self.computer.resolve(&inventory.resources)
     }
 
-    fn attention(&self) -> Result<Value, ApiError> {
+    fn attention(&self, brief: bool) -> Result<Value, ApiError> {
         let inventory = self.inventory()?;
         let now = records::now_ms();
         let names = Names::of(&inventory);
@@ -509,10 +514,31 @@ impl Session {
                 if pending_count == 1 { "it" } else { "them" },
             ));
         }
+        let needs_attention = brief::needs_attention(&attention.items, &names, now);
+        if brief {
+            let named = |systems: Vec<Value>| -> Vec<Value> {
+                systems
+                    .into_iter()
+                    .map(|system| system["name"].clone())
+                    .collect()
+            };
+            return Ok(json!({
+                "now": records::format_time(now),
+                "status": attention.status,
+                "meaning": meaning,
+                "needsAttention": needs_attention,
+                "coverage": attention.coverage,
+                "neverObserved": named(never_observed),
+                "notSupervised": named(not_supervised),
+                "pendingWork": { "lines": pending_work["lines"] },
+                "brief": BRIEF_NOTE,
+            }));
+        }
         Ok(json!({
             "now": records::format_time(now),
             "status": attention.status,
             "meaning": meaning,
+            "needsAttention": needs_attention,
             "items": items,
             "coverage": attention.coverage,
             "neverObserved": never_observed,
@@ -541,10 +567,23 @@ impl Session {
         })
     }
 
-    fn list_systems(&self) -> Result<Value, ApiError> {
+    fn list_systems(&self, brief: bool) -> Result<Value, ApiError> {
         let (inventory, latest) = self.inventory_with_latest()?;
         let now = records::now_ms();
         let names = Names::of(&inventory);
+        let activity = brief::activity(&inventory, &names, now);
+        if brief {
+            let systems: Vec<Value> = subjects(&inventory)
+                .iter()
+                .map(|subject| names.system(subject))
+                .collect();
+            return Ok(json!({
+                "now": records::format_time(now),
+                "systems": systems,
+                "activity": activity,
+                "brief": BRIEF_NOTE,
+            }));
+        }
         let this = self.this_workstation(&inventory);
         let this = this.resource_id.as_deref();
         let applications = inventory
@@ -571,6 +610,7 @@ impl Session {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(json!({
             "now": records::format_time(now),
+            "activity": activity,
             "applications": applications,
             "resources": resources,
             "history": history_note(&inventory),
@@ -581,8 +621,30 @@ impl Session {
         let (inventory, latest) = self.inventory_with_latest()?;
         let now = records::now_ms();
         let names = Names::of(&inventory);
-        let subject = find_system(&inventory, arguments)?;
+        let subject = find_any_system(&inventory, arguments)?;
         let this = self.this_workstation(&inventory);
+        let this_id = this.resource_id.as_deref();
+        // The pending-work sentences `attention` gives this system, in its order: one line per item.
+        let pending = pending_work(&inventory, &names, this_id, now)?;
+        let ours = names.system(&subject);
+        let waiting: Vec<String> = pending["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .zip(pending["lines"].as_array().into_iter().flatten())
+            .filter(|(item, _)| {
+                item["system"]["id"] == ours["id"] && item["system"]["type"] == ours["type"]
+            })
+            .filter_map(|(_, line)| line.as_str().map(str::to_owned))
+            .collect();
+        let summary_in_words = brief::system(&inventory, &names, &subject, this_id, waiting, now)?;
+        if brief(arguments) {
+            return Ok(json!({
+                "now": records::format_time(now),
+                "system": ours,
+                "brief": summary_in_words,
+            }));
+        }
         let mut system = with_latest(
             summary(
                 &inventory,
@@ -612,7 +674,7 @@ impl Session {
             system.extend(detail);
         }
         Ok(
-            json!({ "now": records::format_time(now), "system": system, "history": history_note(&inventory) }),
+            json!({ "now": records::format_time(now), "brief": summary_in_words, "system": system, "history": history_note(&inventory) }),
         )
     }
 
@@ -657,7 +719,7 @@ impl Session {
     }
 }
 
-const INSTRUCTIONS: &str = "DevHQ is the person's local operations inventory: applications, the resources they run on, where each one is (its references: repository, local copies, installations, documentation, logs, dashboard), and the evidence about them (observations, incidents, events, HTTP checks). Working in a folder, an agent can find its system by a local copy's path or by its repository's URL in `list_systems`. A local copy's readings say what it held when DevHQ read it, never what it holds now; an installation's, what the installed executable's file was then (the version it declares, its hash, the processes running from it), never that the application is running or healthy. Start with `attention` to answer «what needs my attention?». Never present a system without current evidence as healthy: unobserved and expired evidence are gaps, not health. Every record says who produced it (`source`: manual, http or agent) and when. Applications, resources, components and references are declared inventory, by the person or an agent (who created each system and who changed it last in `declaredBy` and `lastChangedBy`; each change in `changes`, with who made it), never evidence that DevHQ observed. To edit a system, base the edit on its `latestChange` (`basedOn`): DevHQ refuses it if the system changed after you read it, and never removes a component or reference you leave out. A component's `runsOn` and a path's `machine` name a resource by its id, never by its name. Tools that change something refuse while the system keeps the inventory somewhere other than where DevHQ asked (`storedAt` in `status`, location_redirected) or while DevHQ's previous location in AppData still holds the person's inventory (move_pending): read, and tell the person. Every call is checked against its tool's input schema and the rules its description states: an argument the tool does not declare, misspelled or of the wrong type, is refused (invalid_input) and nothing is done.";
+const INSTRUCTIONS: &str = "DevHQ is the person's local operations inventory: applications, the resources they run on, where each one is (its references: repository, local copies, installations, documentation, logs, dashboard), and the evidence about them (observations, incidents, events, HTTP checks). Working in a folder, an agent can find its system by a local copy's path or by its repository's URL in `list_systems`. A local copy's readings say what it held when DevHQ read it, never what it holds now; an installation's, what the installed executable's file was then (the version it declares, its hash, the processes running from it), never that the application is running or healthy. Start with `attention` to answer «what needs my attention?»; for «how is it doing?», `get_system` by the system's name, and for «what did I work on lately?», `list_systems`. Each says it in sentences DevHQ wrote with every age already computed (`needsAttention` and `pendingWork.lines`, `brief.lines`, `activity.lines`): repeat them rather than compute an age from the times or translate a code. With `brief: true` those three answer with the sentences alone, which fits a small context. Never present a system without current evidence as healthy: unobserved and expired evidence are gaps, not health. Every record says who produced it (`source`: manual, http or agent) and when. Applications, resources, components and references are declared inventory, by the person or an agent (who created each system and who changed it last in `declaredBy` and `lastChangedBy`; each change in `changes`, with who made it), never evidence that DevHQ observed. To edit a system, base the edit on its `latestChange` (`basedOn`): DevHQ refuses it if the system changed after you read it, and never removes a component or reference you leave out. A component's `runsOn` and a path's `machine` name a resource by its id, never by its name. Tools that change something refuse while the system keeps the inventory somewhere other than where DevHQ asked (`storedAt` in `status`, location_redirected) or while DevHQ's previous location in AppData still holds the person's inventory (move_pending): read, and tell the person. Every call is checked against its tool's input schema and the rules its description states: an argument the tool does not declare, misspelled or of the wrong type, is refused (invalid_input) and nothing is done.";
 
 /// Every application, then every resource, in the inventory's order.
 fn subjects(inventory: &Inventory) -> Vec<Subject> {
@@ -1171,6 +1233,14 @@ fn history_note(inventory: &Inventory) -> Value {
     })
 }
 
+/// What a read tool's `brief` says of the answer it shortened.
+const BRIEF_NOTE: &str = "A brief answer: DevHQ's sentences and the names they are about, without the records they rest on. Ask again without `brief` for the records, their ids, sources and exact times.";
+
+/// Whether a read tool was asked for its brief answer (`brief: true`).
+fn brief(arguments: &Map<String, Value>) -> bool {
+    arguments.get("brief") == Some(&Value::Bool(true))
+}
+
 fn text<'a>(arguments: &'a Map<String, Value>, key: &str) -> Result<&'a str, ApiError> {
     arguments.get(key).and_then(Value::as_str).ok_or_else(|| {
         ApiError::invalid(format!("The argument {key} is required and must be text."))
@@ -1196,6 +1266,49 @@ fn find_system(inventory: &Inventory, arguments: &Map<String, Value>) -> Result<
         }
     };
     pick(kind, &systems(kind), &systems(other_kind(kind)), arguments).map(|(subject, _)| subject)
+}
+
+/// The system a read names by type and id or name, as `find_system` finds it; or, without a type,
+/// by id or exact name among applications and resources alike. A name that both an application and
+/// a resource have is refused, never taken as either: the agent names it again with its type.
+fn find_any_system(
+    inventory: &Inventory,
+    arguments: &Map<String, Value>,
+) -> Result<Subject, ApiError> {
+    if arguments.get("type").is_some_and(|kind| !kind.is_null()) {
+        return find_system(inventory, arguments);
+    }
+    let applications: Vec<(String, String)> = inventory
+        .applications
+        .iter()
+        .map(|item| (item.id.clone(), item.name.clone()))
+        .collect();
+    let resources: Vec<(String, String)> = inventory
+        .resources
+        .iter()
+        .map(|item| (item.id.clone(), item.name.clone()))
+        .collect();
+    let as_application = pick("application", &applications, &resources, arguments);
+    let as_resource = pick("resource", &resources, &applications, arguments);
+    match (as_application, as_resource) {
+        (Ok(_), Ok(_)) => Err(ApiError::invalid(
+            "Both an application and a resource are named so; give `type` too.",
+        )),
+        (Ok((subject, _)), Err(_)) | (Err(_), Ok((subject, _))) => Ok(subject),
+        // Neither: the refusal that says what is close, of either kind; a malformed call (an id
+        // given with another system's name) before a system that is not there.
+        (Err(application), Err(resource)) => Err(match (application.code, resource.code) {
+            ("not_found", "not_found") => ApiError {
+                code: "not_found",
+                message: application
+                    .message
+                    .replacen("No application is", "No application or resource is", 1)
+                    .replacen("No application has", "No application or resource has", 1),
+            },
+            ("not_found", _) => resource,
+            _ => application,
+        }),
+    }
 }
 
 /// The kind a system of `kind` is not: where a name given with the wrong type is looked for.
@@ -1341,6 +1454,11 @@ fn system_arguments(extra: Value) -> Value {
     properties
 }
 
+/// The `brief` argument of the read tools that can answer in sentences alone.
+fn brief_argument() -> Value {
+    json!({ "type": "boolean", "description": "true for the brief answer: DevHQ's sentences and the names they are about, without the records. Left out or false, the whole answer, which holds the same sentences." })
+}
+
 fn read_only(
     name: &str,
     title: &str,
@@ -1375,23 +1493,23 @@ fn read_tools() -> Vec<Value> {
         read_only(
             "attention",
             "What needs attention",
-            "«What needs my attention?», ranked as DevHQ's Overview ranks it: active incidents and problem evidence, most urgent first, plus coverage (current, expired, never observed) and the systems nothing supervises. An empty list is only reassuring when status is `covered`. Beside it, unranked and not health, `localCopies`: the copies whose last reading held work that existed only there, the ones not found, and the ones on this workstation never read. And `installations`, unranked and not health either: the installed executables whose file declared another version than their application declares, the ones not found, and the ones on this workstation never read. And `pendingWork`, not health either but ranked: each copy, installation or repository on GitHub whose last reading says work is waiting (a default branch whose checks did not pass, an operation halfway, changes, unpublished commits, stashes, a pull request waiting for days, another version, not found), or that was never read or read long ago, most urgent first, with every reason, each in words (`says`), how long ago it was read (`read`) and the whole item in one sentence (`lines`), as Overview says them. The window reads GitHub; the gate only shows what it read.",
-            json!({}),
+            "«What needs my attention?», ranked as DevHQ's Overview ranks it: active incidents and problem evidence, most urgent first, plus coverage (current, expired, never observed) and the systems nothing supervises. An empty list is only reassuring when status is `covered`. Beside it, unranked and not health, `localCopies`: the copies whose last reading held work that existed only there, the ones not found, and the ones on this workstation never read. And `installations`, unranked and not health either: the installed executables whose file declared another version than their application declares, the ones not found, and the ones on this workstation never read. And `pendingWork`, not health either but ranked: each copy, installation or repository on GitHub whose last reading says work is waiting (a default branch whose checks did not pass, an operation halfway, changes, unpublished commits, stashes, a pull request waiting for days, another version, not found), or that was never read or read long ago, most urgent first, with every reason, each in words (`says`), how long ago it was read (`read`) and the whole item in one sentence (`lines`), as Overview says them. The window reads GitHub; the gate only shows what it read. `needsAttention` says each ranked item in one sentence, in their order. With `brief: true`, only the sentences and the names: status, meaning, `needsAttention`, coverage, the names never observed and not supervised, and `pendingWork.lines`.",
+            json!({ "brief": brief_argument() }),
             &[],
         ),
         read_only(
             "list_systems",
             "List applications and resources",
-            "Every application and resource with its evidence state and latest observation, active incidents, HTTP check, relations (components and what they run on; what uses each resource) and references: where its repository, its local copies (each path with the machine it is on), its documentation, its logs and its dashboard are, and which other systems declare the same repository (`sameRepositoryAs`, by exact URL). References are declared inventory: DevHQ never opens or checks them. Each local copy also says whether it is on this workstation and its newest reading (`latestReading`, null if never read): what the copy held when DevHQ read it, at `observedAt`, which may no longer be so. In a reading, `lastCommitAt` is the newest commit date (the committer's, as the commits say) among HEAD and every local branch, not the date of HEAD's commit: it moves back when a branch is deleted, with HEAD unchanged; `syncedAt` is the last time the copy talked to a remote as its own files tell (when FETCH_HEAD was written, and the newest entry in the log of each remote branch, which a fetch or a push writes), never a fetch by DevHQ, which never fetches: commits on no remote are counted against what the copy knew then. `localActivity` gives the newest `lastCommitAt` of those readings and how many of the system's copies were never read. Each installation (the installed executable's file) says the same of its own newest reading, with `version` (how the application's declared version compared with the file's ProductVersion: matches, differs, undeclared or unknown) and `build` (since which reading the file is the same build, and the earlier reading that found another, if any). Each system's `latestChange` (the last entry of its change log, null when it has none) is what an edit of it is based on (`basedOn`). Who declared each system, from that log: `declaredBy`, who created it (`source`: manual, the person in the window, or agent; `agent`, as its client named itself, unverified, null for the person; `at`), null when the log holds no creation (before `history.changesCompleteSince` only agents' changes were logged), and `lastChangedBy`, who made its latest change, with its `action`. A system is declared inventory, never evidence: an agent's is not the person's.",
-            json!({}),
+            "Every application and resource with its evidence state and latest observation, active incidents, HTTP check, relations (components and what they run on; what uses each resource) and references: where its repository, its local copies (each path with the machine it is on), its documentation, its logs and its dashboard are, and which other systems declare the same repository (`sameRepositoryAs`, by exact URL). References are declared inventory: DevHQ never opens or checks them. Each local copy also says whether it is on this workstation and its newest reading (`latestReading`, null if never read): what the copy held when DevHQ read it, at `observedAt`, which may no longer be so. In a reading, `lastCommitAt` is the newest commit date (the committer's, as the commits say) among HEAD and every local branch, not the date of HEAD's commit: it moves back when a branch is deleted, with HEAD unchanged; `syncedAt` is the last time the copy talked to a remote as its own files tell (when FETCH_HEAD was written, and the newest entry in the log of each remote branch, which a fetch or a push writes), never a fetch by DevHQ, which never fetches: commits on no remote are counted against what the copy knew then. `localActivity` gives the newest `lastCommitAt` of those readings and how many of the system's copies were never read. Each installation (the installed executable's file) says the same of its own newest reading, with `version` (how the application's declared version compared with the file's ProductVersion: matches, differs, undeclared or unknown) and `build` (since which reading the file is the same build, and the earlier reading that found another, if any). Each system's `latestChange` (the last entry of its change log, null when it has none) is what an edit of it is based on (`basedOn`). Who declared each system, from that log: `declaredBy`, who created it (`source`: manual, the person in the window, or agent; `agent`, as its client named itself, unverified, null for the person; `at`), null when the log holds no creation (before `history.changesCompleteSince` only agents' changes were logged), and `lastChangedBy`, who made its latest change, with its `action`. A system is declared inventory, never evidence: an agent's is not the person's. `activity.lines` says each application, and each resource with a repository on GitHub or a local copy, in one sentence: the newest commit DevHQ read of it, where and how long ago, newest first, then those with none known and why: «what did I work on lately?», «what have I left untouched?». With `brief: true`, only each system's type, id and name, and `activity`.",
+            json!({ "brief": brief_argument() }),
             &[],
         ),
         read_only(
             "get_system",
             "System detail",
-            "One application or resource with its references (as list_systems gives them), every loaded observation, incident and event about it, every change to its configuration (who made it, and each field before and after), newest first, its `latestChange` (what an edit of it is based on), who declared it and who changed it last (`declaredBy`, `lastChangedBy`, as list_systems gives them), and from when its automated results are complete.",
-            system_arguments(json!({})),
-            &["type"],
+            "One application or resource: «how is it doing?». `brief.lines` says it in a few sentences, every age computed: what is declared, its health, its active incidents, and what the newest reading of each of its repositories on GitHub (checks on the default branch, open pull requests, newest commit), local copies (branch, local work, against the default branch on GitHub) and installations (version, against the default branch) found; `brief.pendingWork`, what `attention` says is waiting for it. Then its references (as list_systems gives them), every loaded observation, incident and event about it, every change to its configuration (who made it, and each field before and after), newest first, its `latestChange` (what an edit of it is based on), who declared it and who changed it last (`declaredBy`, `lastChangedBy`, as list_systems gives them), and from when its automated results are complete. `type` may be left out: the id or exact name is then looked for among applications and resources alike, and a name both have is refused until `type` says which. With `brief: true`, only the system's type, id and name, and `brief`.",
+            system_arguments(json!({ "brief": brief_argument() })),
+            &[],
         ),
         read_only(
             "history",
@@ -2464,6 +2582,232 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("repositories on GitHub"));
+        remove(&path);
+    }
+
+    /// Seeds the inventory and adds Storefront, whose repository on GitHub the window read: a CI run
+    /// that failed on main, a pull request waiting and the newest commits of main.
+    fn seed_with_github(path: &Path) {
+        seed(path);
+        crate::inventory::save_application(
+            path,
+            crate::inventory::ApplicationInput {
+                id: None,
+                name: "Storefront".into(),
+                description: String::new(),
+                lifecycle: "production".into(),
+                version: None,
+                components: vec![],
+                references: vec![crate::references::ReferenceInput {
+                    id: None,
+                    kind: "repository".into(),
+                    target: "https://github.com/ana-ruiz/shop".into(),
+                    label: None,
+                    machine_id: None,
+                }],
+            },
+        )
+        .unwrap();
+        let targets = crate::github::readings::targets(path, None).unwrap();
+        tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap()
+            .block_on(crate::github::readings::read_github(
+                path,
+                &crate::github::tests::shop(),
+                targets,
+                &crate::records::Actor::Person,
+            ))
+            .unwrap();
+        crate::access::set_agent_access(path, "read").unwrap();
+    }
+
+    #[test]
+    fn get_system_finds_a_system_by_its_name_alone_and_says_it_in_words() {
+        let path = path();
+        seed_with_github(&path);
+        let mut agent = session(&path, "local-model");
+        // No type: the name is looked for among applications and resources alike.
+        let storefront =
+            use_tool(&mut agent, "get_system", json!({ "name": " storefront " })).unwrap();
+        assert_eq!(storefront["system"]["system"]["name"], "Storefront");
+        let lines: Vec<&str> = storefront["brief"]["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|line| line.as_str().unwrap())
+            .collect();
+        assert_eq!(
+            lines[0],
+            "«Storefront» is an application, declared production with no version."
+        );
+        assert_eq!(
+            lines[1],
+            "Health: never observed, which is a gap, not health. No HTTP check supervises it."
+        );
+        assert_eq!(lines[2], "No active incidents.");
+        assert!(
+            lines[3].starts_with(
+                "Repository on GitHub (https://github.com/ana-ruiz/shop), read on GitHub just now: on main, CI did not pass, Scheduled audit passed; 1 pull request open: #12 «Audit  dependencies» (last changed "
+            ) && lines[3].contains("; newest commit on main "),
+            "{}",
+            lines[3]
+        );
+        assert_eq!(lines[4], "1 thing is waiting, in `pendingWork`.");
+        // What `attention` says is waiting for it, in the same words.
+        let attention = use_tool(&mut agent, "attention", json!({})).unwrap();
+        assert_eq!(
+            storefront["brief"]["pendingWork"],
+            json!([attention["pendingWork"]["lines"][0]])
+        );
+        // A resource by its name, and the brief answer alone.
+        let host = use_tool(
+            &mut agent,
+            "get_system",
+            json!({ "name": "Web host", "brief": true }),
+        )
+        .unwrap();
+        assert_eq!(
+            host.as_object().unwrap().keys().collect::<Vec<_>>(),
+            ["brief", "now", "system"]
+        );
+        assert_eq!(host["system"]["type"], "resource");
+        let lines = host["brief"]["lines"].as_array().unwrap();
+        assert_eq!(
+            lines[0],
+            "«Web host» is a resource, declared a server running Debian 13."
+        );
+        assert_eq!(lines[1], "Applications that run on it: Shop.");
+        assert!(lines[2]
+            .as_str()
+            .unwrap()
+            .starts_with("Health: unhealthy, from a current observation by manual just now («Looked unhealthy»)."));
+        assert_eq!(host["brief"]["pendingWork"], json!([]));
+        assert_eq!(lines.last().unwrap(), "No reading says work is waiting.");
+        let shop = use_tool(
+            &mut agent,
+            "get_system",
+            json!({ "name": "Shop", "brief": true }),
+        )
+        .unwrap();
+        assert!(shop["brief"]["lines"][3].as_str().unwrap().starts_with(
+            "Active incidents: critical incident «Checkout fails», open, opened just now (manual)"
+        ));
+        remove(&path);
+    }
+
+    #[test]
+    fn get_system_without_a_type_never_picks_between_two_systems_of_the_same_name() {
+        let path = path();
+        seed(&path);
+        save_application(
+            &path,
+            ApplicationInput {
+                id: None,
+                name: "Web host".into(),
+                description: String::new(),
+                lifecycle: "development".into(),
+                version: None,
+                components: vec![],
+                references: vec![],
+            },
+        )
+        .unwrap();
+        let mut agent = session(&path, "local-model");
+        let refused =
+            use_tool(&mut agent, "get_system", json!({ "name": "web host" })).unwrap_err();
+        assert!(
+            refused.contains("give `type` too") && refused.ends_with("(invalid_input)"),
+            "{refused}"
+        );
+        let found = use_tool(
+            &mut agent,
+            "get_system",
+            json!({ "type": "resource", "name": "web host" }),
+        )
+        .unwrap();
+        assert_eq!(found["system"]["system"]["type"], "resource");
+        // Nothing of either kind: not registered, with what is close of both kinds.
+        let missing = use_tool(&mut agent, "get_system", json!({ "name": "Spare" })).unwrap_err();
+        assert!(
+            missing.starts_with(
+                "No application or resource is named «Spare». Close names: resource «Spare box»"
+            ) && missing.ends_with("(not_found)"),
+            "{missing}"
+        );
+        remove(&path);
+    }
+
+    #[test]
+    fn list_systems_says_each_system_by_its_newest_commit() {
+        let path = path();
+        seed_with_github(&path);
+        let mut agent = session(&path, "local-model");
+        let systems = use_tool(&mut agent, "list_systems", json!({})).unwrap();
+        let lines = systems["activity"]["lines"].as_array().unwrap();
+        // Storefront has a commit DevHQ read; Shop declares nowhere to read one; resources without
+        // a repository or a copy are left out.
+        assert_eq!(lines.len(), 2, "{lines:#?}");
+        let first = lines[0].as_str().unwrap();
+        assert!(
+            first.starts_with("Storefront: newest commit ")
+                && first.ends_with(
+                    ", on main on GitHub (https://github.com/ana-ruiz/shop), read just now."
+                ),
+            "{first}"
+        );
+        assert_eq!(
+            lines[1],
+            "Shop: no commit known: it declares no repository on GitHub and no local copy."
+        );
+        let brief = use_tool(&mut agent, "list_systems", json!({ "brief": true })).unwrap();
+        assert_eq!(
+            brief.as_object().unwrap().keys().collect::<Vec<_>>(),
+            ["activity", "brief", "now", "systems"]
+        );
+        assert_eq!(brief["activity"], systems["activity"]);
+        assert_eq!(brief["systems"].as_array().unwrap().len(), 4);
+        remove(&path);
+    }
+
+    #[test]
+    fn attention_says_each_ranked_item_in_a_sentence_and_answers_briefly() {
+        let path = path();
+        seed_with_github(&path);
+        let mut agent = session(&path, "local-model");
+        let whole = use_tool(&mut agent, "attention", json!({})).unwrap();
+        let lines = whole["needsAttention"].as_array().unwrap();
+        assert_eq!(lines.len(), whole["items"].as_array().unwrap().len());
+        assert_eq!(
+            lines[0],
+            "Shop: critical incident «Checkout fails», open, opened just now (manual)."
+        );
+        assert_eq!(
+            lines[1],
+            "Web host: unhealthy, from a current observation by manual just now («Looked unhealthy»)."
+        );
+        let brief = use_tool(&mut agent, "attention", json!({ "brief": true })).unwrap();
+        assert_eq!(
+            brief.as_object().unwrap().keys().collect::<Vec<_>>(),
+            [
+                "brief",
+                "coverage",
+                "meaning",
+                "needsAttention",
+                "neverObserved",
+                "notSupervised",
+                "now",
+                "pendingWork",
+                "status"
+            ]
+        );
+        assert_eq!(brief["needsAttention"], whole["needsAttention"]);
+        assert_eq!(brief["pendingWork"]["lines"], whole["pendingWork"]["lines"]);
+        assert_eq!(brief["neverObserved"], json!(["Storefront", "Spare box"]));
+        assert!(brief.to_string().len() < whole.to_string().len() / 2);
+        let refused = use_tool(&mut agent, "attention", json!({ "brief": "yes" })).unwrap_err();
+        assert!(refused.contains("`brief` must be"), "{refused}");
         remove(&path);
     }
 

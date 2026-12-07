@@ -14,7 +14,7 @@ en las caminatas) queda en la historia de git de esta nota y en
 
 ## Dónde está `main`
 
-Versión 0.2.6, esquema v16. Desde octubre entraron, además de lo de entonces, la actualización
+Versión 0.2.7, esquema v16. Desde octubre entraron, además de lo de entonces, la actualización
 explícita de un inventario antiguo con su respaldo verificado, los datos de desarrollo separados
 de los de uso, los datos fuera de AppData
 ([#22](https://github.com/jpgarcia04/DevHQ/pull/22)), las instalaciones (v14,
@@ -30,7 +30,10 @@ también en palabras (`says`, `read` y `lines`), las mismas de Overview, porque 
 leía solo los códigos y las horas confundía los motivos e inventaba antigüedades. En la 0.2.6 (v16),
 la lectura de GitHub trae también los commits más nuevos de la rama principal, y el trabajo pendiente
 dice qué tenía la rama que una copia o lo instalado no tenía (`main_ahead`,
-[leer-github.md](leer-github.md)); pide añadir `Contents` de solo lectura al token. Lo que hace cada
+[leer-github.md](leer-github.md)); pide añadir `Contents` de solo lectura al token. En la 0.2.7, la puerta responde en frases también
+«¿cómo va este sistema?» (`brief` en `get_system`, que ya no pide el tipo) y «¿en qué trabajé
+últimamente?» (`activity` en `list_systems`), y cada ranking de `attention` (`needsAttention`); con
+`brief: true`, solo las frases. Lo que hace cada
 cosa está en la especificación; el orden, en su «Evolución prevista».
 
 ## Qué hacer, en orden
