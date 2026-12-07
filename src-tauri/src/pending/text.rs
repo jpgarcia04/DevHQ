@@ -214,12 +214,12 @@ fn grouped(count: i64) -> String {
 }
 
 /// A count with its noun in the right number: «1 stash», «2 stashes», «1,200 new entries».
-fn counted(count: i64, one: &str, many: &str) -> String {
+pub(crate) fn counted(count: i64, one: &str, many: &str) -> String {
     format!("{} {}", grouped(count), if count == 1 { one } else { many })
 }
 
 /// Names in a short list: «CI», «CI and Lint», «CI, Lint and Deploy».
-fn listed(names: &[String]) -> String {
+pub(crate) fn listed(names: &[String]) -> String {
     match names {
         [] => String::new(),
         [one] => one.clone(),
@@ -228,7 +228,7 @@ fn listed(names: &[String]) -> String {
 }
 
 /// The first characters of a commit as written, as many as the window shows.
-fn short(commit: Option<&String>) -> String {
+pub(crate) fn short(commit: Option<&String>) -> String {
     commit.map_or_else(
         || "unknown".to_owned(),
         |commit| commit.chars().take(12).collect(),
