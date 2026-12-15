@@ -506,6 +506,11 @@ impl Session {
             _ => "Every system has current evidence and nothing needs attention.",
         }
         .to_owned();
+        if let Some(says) = pending_work["readingsAge"]["says"].as_str() {
+            // Old readings come first: everything about copies, installations and repositories
+            // rests on them, and the gate never reads by itself.
+            meaning = format!("{says} {meaning}");
+        }
         if pending_count > 0 {
             meaning.push_str(&format!(
                 " Apart from health, `pendingWork` lists {pending_count} {} in local copies, installations and repositories on GitHub, most urgent first: say {}, as `pendingWork.lines` words {}, with how long ago it was read; never compute an age from the times.",
@@ -1009,7 +1014,7 @@ fn local_copies_overview(inventory: &Inventory, names: &Names, this: Option<&str
             .filter(|copy| copy.latest.is_none() && this == Some(copy.machine_id.as_str()))
             .map(described)
             .collect::<Vec<_>>(),
-        "note": "Not health, and not ranked: what each copy held when it was read (`reading.observedAt`), which may no longer be so. `work` held commits on no remote, stashes, changes, new entries, files DevHQ could not verify or an operation left halfway; `notFound` were not where declared, or not readable. Only copies on this workstation can be read (`read_copies`), and only when asked.",
+        "note": "Not health, and not ranked: what each copy held when it was read (`reading.observedAt`), which may no longer be so. `work` held commits on no remote, commits on branches whose remote branch was deleted (perhaps merged already), stashes, changes, new entries, files DevHQ could not verify or an operation left halfway; `notFound` were not where declared, or not readable. Only copies on this workstation can be read (`read_copies`), and only when asked.",
     })
 }
 
@@ -1214,13 +1219,70 @@ fn pending_work(
             })
         })
         .collect::<Vec<_>>();
+    let readings_age = readings_age(inventory, this, now);
+    if let Some(says) = readings_age["says"].as_str() {
+        lines.insert(0, says.to_owned());
+    }
     Ok(json!({
         "lines": lines,
         "items": items,
+        "readingsAge": readings_age,
         "oldReadingAfterHours": pending::OLD_READING_MS / 3_600_000,
         "waitingAfterDays": pending::WAITING_MS / 86_400_000,
-        "note": "Not health, and never in `items` or `status`: what each local copy or installed executable held, or what GitHub said of each repository, when it was last read (`reading.observedAt`), which may no longer be so, most urgent first. Reasons, most urgent first: `main_failing` (the newest run that concluded something of a workflow on the repository's default branch failed, timed out or could not start; see `reading.workflows`), `operation` (a merge, rebase or similar left halfway), `changes` (changed, new or unverifiable files), `unpublished` (commits on no remote), `stashes`, `pr_waiting` (an open pull request had not changed for more than `waitingAfterDays` days when the repository was read, drafts included; see `reading.pullRequests`), `version_differs` (the installed file declared another version than its application), `not_installed` (the installed build is not what a local copy of the same system on the same machine held: another commit than HEAD, or, when the file declares no commit, a commit dated after it, which may or may not be in it; see `againstCopy` in the installation), `not_found` (not where declared, or not readable; for a repository, GitHub refused the token or did not answer, see `reading.detail`), `never_read` (on this workstation; a repository, wherever), `old_reading` (read on this workstation, or a repository read anywhere, more than `oldReadingAfterHours` hours ago). DevHQ reads this workstation's copies and installations, and the repositories on GitHub when a token is kept, when its window opens and when the person asks, never in the background. The gate never reads GitHub: it cannot reach the token. `lines` says each item in one sentence, in this order, and each item's `says` its reasons in words and `read` how long before `now` it was read, as Overview says them: repeat those, never translate a reason code or compute an age yourself.",
+        "note": "Not health, and never in `items` or `status`: what each local copy or installed executable held, or what GitHub said of each repository, when it was last read (`reading.observedAt`), which may no longer be so, most urgent first. Reasons, most urgent first: `main_failing` (the newest run that concluded something of a workflow on the repository's default branch failed, timed out or could not start; see `reading.workflows`), `operation` (a merge, rebase or similar left halfway), `changes` (changed, new or unverifiable files), `unpublished` (commits on no remote), `stashes`, `gone_branches` (commits only on local branches whose remote branch was deleted, most often after a merge by squash: perhaps already merged, so not counted as unpublished), `pr_waiting` (an open pull request had not changed for more than `waitingAfterDays` days when the repository was read, drafts included; see `reading.pullRequests`), `version_differs` (the installed file declared another version than its application), `not_installed` (the installed build is not what a local copy of the same system on the same machine held: another commit than HEAD, or, when the file declares no commit, a commit dated after it, which may or may not be in it; see `againstCopy` in the installation), `status_old` (the system's status page, read with its repository, was last reviewed more than 14 days before that reading, gives no «Revisado» date, has no section «Estado en corto» or could not be read; see `reading.statusPage`), `not_found` (not where declared, or not readable; for a repository, GitHub refused the token or did not answer, see `reading.detail`), `never_read` (on this workstation; a repository, wherever), `old_reading` (read on this workstation, or a repository read anywhere, more than `oldReadingAfterHours` hours ago). DevHQ reads this workstation's copies and installations, and the repositories on GitHub when a token is kept, when its window opens and when the person asks, never in the background. The gate never reads GitHub: it cannot reach the token. `lines` says each item in one sentence, in this order, and each item's `says` its reasons in words and `read` how long before `now` it was read, as Overview says them: repeat those, never translate a reason code or compute an age yourself. When even the newest reading is old, `readingsAge.says` says so and comes first in `lines`: say it first, because everything else rests on those readings.",
     }))
+}
+
+/// How old DevHQ's freshest readings are: the newest reading of this workstation's local copies
+/// and installations and of the repositories on GitHub. When even that one is older than
+/// `OLD_READING_MS`, the window has not read since, and `says` tells the agent so in words, to say
+/// first: the gate never reads by itself.
+fn readings_age(inventory: &Inventory, this: Option<&str>, now: i64) -> Value {
+    let here = |machine: &str| this == Some(machine);
+    let newest = inventory
+        .local_copies
+        .iter()
+        .filter(|copy| here(&copy.machine_id))
+        .filter_map(|copy| copy.latest.as_ref().map(|reading| &reading.observed_at))
+        .chain(
+            inventory
+                .installations
+                .iter()
+                .filter(|installation| here(&installation.machine_id))
+                .filter_map(|installation| {
+                    installation
+                        .latest
+                        .as_ref()
+                        .map(|reading| &reading.observed_at)
+                }),
+        )
+        .chain(
+            inventory
+                .github_repositories
+                .iter()
+                .filter_map(|repository| {
+                    repository
+                        .latest
+                        .as_ref()
+                        .map(|reading| &reading.observed_at)
+                }),
+        )
+        .filter_map(|at| records::parse_time(at, "A stored time").ok())
+        .max();
+    let Some(newest) = newest else {
+        return json!({ "newest": null, "says": null });
+    };
+    let Some(newest_text) = records::format_time(newest) else {
+        return json!({ "newest": null, "says": null });
+    };
+    let says = (now - newest > pending::OLD_READING_MS).then(|| {
+        format!(
+            "DevHQ's newest reading is from {}: its window has not read since, and the gate never reads by itself. Everything below is as old or older; ask the person to open DevHQ's window to read again.",
+            pending::text::read_ago(&newest_text, now)
+                .unwrap_or_else(|| "long ago".to_owned())
+        )
+    });
+    json!({ "newest": newest_text, "says": says })
 }
 
 /// What the snapshot leaves out, so that an agent never takes a cut history for a short one.
@@ -1493,7 +1555,7 @@ fn read_tools() -> Vec<Value> {
         read_only(
             "attention",
             "What needs attention",
-            "«What needs my attention?», ranked as DevHQ's Overview ranks it: active incidents and problem evidence, most urgent first, plus coverage (current, expired, never observed) and the systems nothing supervises. An empty list is only reassuring when status is `covered`. Beside it, unranked and not health, `localCopies`: the copies whose last reading held work that existed only there, the ones not found, and the ones on this workstation never read. And `installations`, unranked and not health either: the installed executables whose file declared another version than their application declares, the ones not found, and the ones on this workstation never read. And `pendingWork`, not health either but ranked: each copy, installation or repository on GitHub whose last reading says work is waiting (a default branch whose checks did not pass, an operation halfway, changes, unpublished commits, stashes, a pull request waiting for days, another version, not found), or that was never read or read long ago, most urgent first, with every reason, each in words (`says`), how long ago it was read (`read`) and the whole item in one sentence (`lines`), as Overview says them. The window reads GitHub; the gate only shows what it read. `needsAttention` says each ranked item in one sentence, in their order. With `brief: true`, only the sentences and the names: status, meaning, `needsAttention`, coverage, the names never observed and not supervised, and `pendingWork.lines`.",
+            "«What needs my attention?», ranked as DevHQ's Overview ranks it: active incidents and problem evidence, most urgent first, plus coverage (current, expired, never observed) and the systems nothing supervises. An empty list is only reassuring when status is `covered`. Beside it, unranked and not health, `localCopies`: the copies whose last reading held work that existed only there, the ones not found, and the ones on this workstation never read. And `installations`, unranked and not health either: the installed executables whose file declared another version than their application declares, the ones not found, and the ones on this workstation never read. And `pendingWork`, not health either but ranked: each copy, installation or repository on GitHub whose last reading says work is waiting (a default branch whose checks did not pass, an operation halfway, changes, unpublished commits, stashes, commits on branches whose remote branch was deleted, a pull request waiting for days, another version, a status page not reviewed for over 14 days, not found), or that was never read or read long ago, most urgent first, with every reason, each in words (`says`), how long ago it was read (`read`) and the whole item in one sentence (`lines`), as Overview says them. The window reads GitHub; the gate only shows what it read, and never reads by itself: when even DevHQ's newest reading is old, `pendingWork.readingsAge.says` says so first, in `meaning` and in `pendingWork.lines`. `needsAttention` says each ranked item in one sentence, in their order. With `brief: true`, only the sentences and the names: status, meaning, `needsAttention`, coverage, the names never observed and not supervised, and `pendingWork.lines`.",
             json!({ "brief": brief_argument() }),
             &[],
         ),
@@ -1507,7 +1569,7 @@ fn read_tools() -> Vec<Value> {
         read_only(
             "get_system",
             "System detail",
-            "One application or resource: «how is it doing?». `brief.lines` says it in a few sentences, every age computed: what is declared, its health, its active incidents, and what the newest reading of each of its repositories on GitHub (checks on the default branch, open pull requests, newest commit), local copies (branch, local work, against the default branch on GitHub) and installations (version, against the default branch) found; `brief.pendingWork`, what `attention` says is waiting for it. Then its references (as list_systems gives them), every loaded observation, incident and event about it, every change to its configuration (who made it, and each field before and after), newest first, its `latestChange` (what an edit of it is based on), who declared it and who changed it last (`declaredBy`, `lastChangedBy`, as list_systems gives them), and from when its automated results are complete. `type` may be left out: the id or exact name is then looked for among applications and resources alike, and a name both have is refused until `type` says which. With `brief: true`, only the system's type, id and name, and `brief`.",
+            "One application or resource: «how is it doing?». `brief.lines` says it in a few sentences, every age computed: what is declared, its health, its active incidents, and what the newest reading of each of its repositories on GitHub (checks on the default branch, open pull requests, newest commit), local copies (branch, local work, against the default branch on GitHub) and installations (version, against the default branch) found; `brief.pendingWork`, what `attention` says is waiting for it; `brief.statusPages`, the section «Estado en corto» of each status page read with its repositories, quoted as its people wrote it. Then its references (as list_systems gives them), every loaded observation, incident and event about it, every change to its configuration (who made it, and each field before and after), newest first, its `latestChange` (what an edit of it is based on), who declared it and who changed it last (`declaredBy`, `lastChangedBy`, as list_systems gives them), and from when its automated results are complete. `type` may be left out: the id or exact name is then looked for among applications and resources alike, and a name both have is refused until `type` says which. With `brief: true`, only the system's type, id and name, and `brief`.",
             system_arguments(json!({ "brief": brief_argument() })),
             &[],
         ),
@@ -2582,6 +2644,46 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("repositories on GitHub"));
+        remove(&path);
+    }
+
+    #[test]
+    fn the_gate_says_first_when_even_its_newest_reading_is_old() {
+        let path = path();
+        seed_with_github(&path);
+        let inventory = crate::inventory::list(&path).unwrap();
+        let newest = inventory.github_repositories[0]
+            .latest
+            .as_ref()
+            .unwrap()
+            .observed_at
+            .clone();
+        let read_at = records::parse_time(&newest, "read").unwrap();
+        // Read just now: nothing to say, and the lines start with what is waiting.
+        let fresh = readings_age(&inventory, None, read_at);
+        assert_eq!(fresh, json!({ "newest": newest, "says": null }));
+        // Exactly as old as an old reading is not yet old.
+        let edge = readings_age(&inventory, None, read_at + pending::OLD_READING_MS);
+        assert_eq!(edge["says"], Value::Null);
+        // Four days later every reading is old, and the gate says so before anything else.
+        let later = read_at + 4 * 24 * 3_600_000;
+        let old = readings_age(&inventory, None, later);
+        assert_eq!(
+            old["says"],
+            "DevHQ's newest reading is from 4 days ago: its window has not read since, and the gate never reads by itself. Everything below is as old or older; ask the person to open DevHQ's window to read again."
+        );
+        let names = Names::of(&inventory);
+        let pending = pending_work(&inventory, &names, None, later).unwrap();
+        assert_eq!(pending["lines"][0], old["says"]);
+        assert_eq!(pending["readingsAge"], old);
+        // Through the gate itself, with the readings fresh, nothing is put first.
+        let mut agent = session(&path, "claude-code");
+        let attention = use_tool(&mut agent, "attention", json!({})).unwrap();
+        assert_eq!(attention["pendingWork"]["readingsAge"]["says"], Value::Null);
+        assert!(!attention["meaning"]
+            .as_str()
+            .unwrap()
+            .contains("DevHQ's newest reading"));
         remove(&path);
     }
 
@@ -4382,10 +4484,10 @@ mod tests {
                 Some("schema_outdated"),
             ),
             (
-                "v16 backup, rollback journal, Read only",
+                "v17 backup, rollback journal, Read only",
                 backup_copy,
                 true,
-                json!(16),
+                json!(17),
                 "current",
                 json!("read"),
                 counts.clone(),
@@ -4395,7 +4497,7 @@ mod tests {
                 "v16, write-ahead log, Read only",
                 |path| drop(seed(path)),
                 true,
-                json!(16),
+                json!(17),
                 "current",
                 json!("read"),
                 counts.clone(),
@@ -4408,21 +4510,21 @@ mod tests {
                     crate::access::set_agent_access(path, "off").unwrap();
                 },
                 true,
-                json!(16),
+                json!(17),
                 "current",
                 json!("off"),
                 Value::Null,
                 Some("access_denied"),
             ),
             (
-                "v17",
+                "v18",
                 |path| {
-                    database_at(path, 16)
-                        .pragma_update(None, "user_version", 17)
+                    database_at(path, 17)
+                        .pragma_update(None, "user_version", 18)
                         .unwrap();
                 },
                 true,
-                json!(17),
+                json!(18),
                 "newer",
                 Value::Null,
                 Value::Null,
@@ -4454,11 +4556,11 @@ mod tests {
                 Some("not_an_inventory"),
             ),
             (
-                "a SQLite database stamped 16 without DevHQ's tables",
+                "a SQLite database stamped 17 without DevHQ's tables",
                 |path| {
                     sqlite(
                         path,
-                        "CREATE TABLE notes (body TEXT); PRAGMA user_version = 16;",
+                        "CREATE TABLE notes (body TEXT); PRAGMA user_version = 17;",
                     )
                 },
                 true,
@@ -4469,30 +4571,30 @@ mod tests {
                 Some("not_an_inventory"),
             ),
             (
-                "v16 stamped, with only the tables that tell an inventory apart",
+                "v17 stamped, with only the tables that tell an inventory apart",
                 |path| {
                     sqlite(
                         path,
                         "CREATE TABLE applications (id TEXT PRIMARY KEY);
                          CREATE TABLE resources (id TEXT PRIMARY KEY);
-                         PRAGMA user_version = 16;",
+                         PRAGMA user_version = 17;",
                     )
                 },
                 true,
-                json!(16),
+                json!(17),
                 "mismatch",
                 Value::Null,
                 Value::Null,
                 Some("schema_mismatch"),
             ),
             (
-                "v16 without agent_access",
+                "v17 without agent_access",
                 |path| {
                     seed(path);
                     sqlite(path, "DROP TABLE agent_access");
                 },
                 true,
-                json!(16),
+                json!(17),
                 "mismatch",
                 Value::Null,
                 Value::Null,

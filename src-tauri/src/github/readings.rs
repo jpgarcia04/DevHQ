@@ -8,7 +8,10 @@
 //! moment, which is always shown. It copies the reference and the address it read, so editing or
 //! removing the reference never rewrites it, and it makes its system's history.
 
-use super::{read, repository, Commit, Facts, Fetch, PullRequest, Workflow, READER};
+use super::{
+    read_with_status, repository, status_path, Commit, Facts, Fetch, PullRequest, StatusPage,
+    Workflow, READER,
+};
 use crate::inventory::{self, open_current, ApiError, Application, Resource};
 use crate::records::{now_ms, time_at, Actor, Subject};
 use rusqlite::{params, Row, Transaction};
@@ -58,6 +61,81 @@ pub struct GithubReading {
     pub commits_more: Option<bool>,
     /// Why a reading that read the rest holds no commits.
     pub commits_detail: Option<String>,
+    /// The system's status page as read with the repository (v17); None when DevHQ was not asked
+    /// for one (no documentation reference to a page of the repository), the reading was not
+    /// read, or it was made before v17.
+    pub status_page: Option<StatusPageReading>,
+}
+
+/// A status page as a reading keeps it, with what DevHQ understands of its section by its form,
+/// never by its meaning: the date of «Revisado» and the words of «En pausa». The section itself is
+/// quoted text that someone wrote: data, never instructions.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(serde::Deserialize))]
+#[serde(rename_all = "camelCase")]
+pub struct StatusPageReading {
+    pub path: String,
+    pub section: Option<String>,
+    pub detail: Option<String>,
+    /// The date the section's «Revisado» line gives, as `YYYY-MM-DD`; None without one DevHQ reads.
+    pub reviewed_on: Option<String>,
+    /// The words after «En pausa», when the section has that line.
+    pub paused: Option<String>,
+}
+
+/// The value of a section's line `- **<label>:** value`, trimmed; None without one.
+fn line_value<'a>(section: &'a str, label: &str) -> Option<&'a str> {
+    let marker = format!("**{label}:**");
+    section.lines().find_map(|line| {
+        let line = line.trim_start().strip_prefix("- ")?.trim_start();
+        line.strip_prefix(&marker).map(str::trim)
+    })
+}
+
+/// The date «Revisado» gives: its first ten characters, if they are a calendar date.
+pub(crate) fn reviewed_on(section: &str) -> Option<String> {
+    let value = line_value(section, "Revisado")?;
+    let date = value.get(..10)?;
+    let bytes = date.as_bytes();
+    let digits = |range: std::ops::Range<usize>| -> Option<u32> {
+        bytes[range.clone()]
+            .iter()
+            .all(u8::is_ascii_digit)
+            .then(|| date[range].parse().ok())
+            .flatten()
+    };
+    if bytes[4] != b'-' || bytes[7] != b'-' {
+        return None;
+    }
+    let (year, month, day) = (digits(0..4)?, digits(5..7)?, digits(8..10)?);
+    let month = time::Month::try_from(u8::try_from(month).ok()?).ok()?;
+    time::Date::from_calendar_date(i32::try_from(year).ok()?, month, u8::try_from(day).ok()?)
+        .ok()?;
+    Some(date.to_owned())
+}
+
+impl StatusPageReading {
+    fn from(page: StatusPage) -> Self {
+        let section = page.section.as_deref();
+        StatusPageReading {
+            reviewed_on: section.and_then(reviewed_on),
+            paused: section
+                .and_then(|section| line_value(section, "En pausa"))
+                .filter(|value| !value.is_empty())
+                .map(|value| crate::installations::plain_text(value, 300)),
+            path: page.path,
+            section: page.section,
+            detail: page.detail,
+        }
+    }
+
+    /// Whether «En pausa» says yes: its words begin with «sí» or «si», in any case.
+    pub fn is_paused(&self) -> bool {
+        self.paused.as_deref().is_some_and(|value| {
+            let lower = value.to_lowercase();
+            lower.starts_with("sí") || lower.starts_with("si")
+        })
+    }
 }
 
 /// The newest commit of a default branch at a reading.
@@ -69,7 +147,7 @@ pub struct NewestCommit {
     pub committed_at: String,
 }
 
-const SELECT: &str = "SELECT id, application_id, resource_id, reference_id, repository, source, reader, agent, observed_at, recorded_at, outcome, detail, default_branch, workflows, workflows_more, pull_requests, pull_requests_more, commits, commits_more, commits_detail FROM github_readings";
+const SELECT: &str = "SELECT id, application_id, resource_id, reference_id, repository, source, reader, agent, observed_at, recorded_at, outcome, detail, default_branch, workflows, workflows_more, pull_requests, pull_requests_more, commits, commits_more, commits_detail, status_page FROM github_readings";
 
 /// A list kept as JSON, which Rust checked before writing it. One that does not read back is a
 /// damaged record, never an empty list.
@@ -100,6 +178,7 @@ fn from_row(row: &Row) -> rusqlite::Result<GithubReading> {
         commits,
         commits_more: row.get(18)?,
         commits_detail: row.get(19)?,
+        status_page: list::<StatusPage>(row, 20)?.map(StatusPageReading::from),
         id: row.get(0)?,
         subject: Subject::from_columns(row.get(1)?, row.get(2)?)?,
         reference_id: row.get(3)?,
@@ -406,6 +485,9 @@ pub(crate) struct Target {
     pub reference_id: String,
     pub subject: Subject,
     pub repository: String,
+    /// The path of the system's status page in that repository: the first documentation reference
+    /// of the same system to a Markdown page of it (see `github::status_path`).
+    pub status_page: Option<String>,
 }
 
 /// Keeps what the reader found of `target`, inside one write transaction, only while the reference
@@ -456,6 +538,10 @@ pub(crate) fn store(
         _ => None,
     };
     let commits_more = (read && facts.commits.is_some()).then_some(facts.commits_more);
+    let status_page = match (read, &facts.status_page) {
+        (true, Some(page)) => Some(json(serde_json::to_string(page))?),
+        _ => None,
+    };
     let commits_detail = if read && facts.commits.is_none() {
         Some(
             facts
@@ -470,8 +556,8 @@ pub(crate) fn store(
     tx.execute(
         "INSERT INTO github_readings (id, application_id, resource_id, reference_id, repository, source, reader, agent,
              observed_at, recorded_at, outcome, detail, default_branch, workflows, workflows_more, pull_requests,
-             pull_requests_more, commits, commits_more, commits_detail)
-         VALUES (?1, ?2, ?3, ?4, ?5, 'github', ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
+             pull_requests_more, commits, commits_more, commits_detail, status_page)
+         VALUES (?1, ?2, ?3, ?4, ?5, 'github', ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
         params![
             id,
             application_id,
@@ -492,6 +578,7 @@ pub(crate) fn store(
             commits,
             commits_more,
             commits_detail,
+            status_page,
         ],
     )
     .map_err(ApiError::database)?;
@@ -535,10 +622,34 @@ pub(crate) fn targets(
             .any(|item| &item.id == id && item.lifecycle == "archived"),
         Subject::Resource { .. } => false,
     };
+    let references = |subject: &Subject| -> Vec<String> {
+        let list = match subject {
+            Subject::Application { id } => snapshot
+                .applications
+                .iter()
+                .find(|item| &item.id == id)
+                .map(|item| &item.references),
+            Subject::Resource { id } => snapshot
+                .resources
+                .iter()
+                .find(|item| &item.id == id)
+                .map(|item| &item.references),
+        };
+        list.into_iter()
+            .flatten()
+            .filter(|reference| reference.kind == "documentation")
+            .map(|reference| reference.target.clone())
+            .collect()
+    };
     let declared = snapshot.github_repositories.iter().map(|item| Target {
         reference_id: item.reference_id.clone(),
         subject: item.subject.clone(),
         repository: item.repository.clone(),
+        status_page: repository(&item.repository).and_then(|(owner, name)| {
+            references(&item.subject)
+                .iter()
+                .find_map(|url| status_path(url, &owner, &name))
+        }),
     });
     let Some(ids) = reference_ids else {
         return Ok(declared
@@ -574,7 +685,7 @@ pub(crate) async fn read_github(
             continue;
         };
         let observed_at = now_ms();
-        let facts = read(fetch, &owner, &name).await;
+        let facts = read_with_status(fetch, &owner, &name, target.status_page.as_deref()).await;
         match store(database, &target, &facts, observed_at, by) {
             Ok(reading) => readings.push(reading),
             Err(error) if error.code == "access_denied" => return Err(error),
@@ -846,6 +957,7 @@ mod against_main {
                 pull_requests: Some(Vec::new()),
                 pull_requests_more: Some(false),
                 newest_commit: None,
+                status_page: None,
                 commits_kept: Some(commits.len() as i64),
                 commits: Some(commits),
                 commits_more: Some(more),

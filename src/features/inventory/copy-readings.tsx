@@ -114,7 +114,12 @@ function workText(reading: CopyReading) {
     parts.push(
       `${unpublishedText(reading.unpublishedElsewhere)} ${reading.unpublishedElsewhere === 1 ? 'commit' : 'commits'} of other local branches`,
     )
-  return parts.length ? `${parts.join(' and ')} on no remote branch` : 'None'
+  const onNoRemote = parts.length ? `${parts.join(' and ')} on no remote branch` : null
+  // Apart: branches whose remote branch was deleted, most often merged by squash already.
+  const gone = reading.unpublishedGone
+    ? `${unpublishedText(reading.unpublishedGone)} ${reading.unpublishedGone === 1 ? 'commit' : 'commits'} of branches whose remote branch was deleted (perhaps merged already)`
+    : null
+  return [onNoRemote, gone].filter(Boolean).join('; ') || 'None'
 }
 
 function worktreeText(reading: CopyReading) {

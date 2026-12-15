@@ -234,6 +234,14 @@ compacto, con momentos y vigencia, que además señale las instrucciones del pro
 que el agente las lea allí. Un resumen de arquitectura que escriba un agente puede guardarse como lo
 que es: algo reportado por ese agente, con su fecha.
 
+Una sola excepción, decidida en [docs/estado-en-corto.md](estado-en-corto.md) tras tres pruebas con
+un agente nuevo: la sección `## Estado en corto` de la página de estado que una referencia de
+documentación nombra en el mismo repositorio de GitHub. DevHQ la lee con el repositorio y la guarda
+como una lectura con fecha, no como una copia que mantener: dice qué decía la página cuando se leyó, la
+siguiente lectura la sustituye y la página sigue viviendo, y escribiéndose, en el repositorio. Lo que
+DevHQ entiende de ella es solo su forma (la fecha «Revisado», el texto «En pausa»); lo demás lo cita
+como texto ajeno. Ningún otro archivo ni otra sección.
+
 ## El modelo a largo plazo
 
 Tres capas que no se mezclan:

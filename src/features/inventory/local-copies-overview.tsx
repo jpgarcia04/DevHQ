@@ -19,6 +19,9 @@ function heldText(copy: LocalCopy) {
     commits
       ? `${unpublishedText(commits)} unpublished ${commits === 1 ? 'commit' : 'commits'}`
       : '',
+    reading.unpublishedGone
+      ? `${unpublishedText(reading.unpublishedGone)} ${reading.unpublishedGone === 1 ? 'commit' : 'commits'} of branches whose remote branch was deleted`
+      : '',
     reading.stashes ? counted(reading.stashes, 'stash', 'stashes') : '',
     reading.changed ? counted(reading.changed, 'changed file') : '',
     reading.untracked ? counted(reading.untracked, 'new entry', 'new entries') : '',

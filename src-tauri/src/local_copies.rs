@@ -72,7 +72,12 @@ pub(crate) struct Refs {
     /// Milliseconds since the epoch, as the commit itself says.
     pub last_commit_at: Option<i64>,
     pub unpublished_on_head: Option<u32>,
+    /// Commits on other local branches that no remote holds, those of `unpublished_gone` apart.
     pub unpublished_elsewhere: Option<u32>,
+    /// Commits only on local branches whose upstream is configured but no longer exists (the
+    /// remote branch was deleted, most often after a merge): published once, and perhaps merged
+    /// by squash, so not counted with `unpublished_elsewhere`.
+    pub unpublished_gone: Option<u32>,
     pub stashes: Option<u32>,
     pub synced_at: Option<i64>,
     pub remotes: Option<Vec<Remote>>,
@@ -368,15 +373,19 @@ fn validated_refs(refs: Refs) -> Result<Refs, String> {
     if refs.detail.is_some() {
         return Err("The reader returned a reason for a copy it read.".into());
     }
-    let (Some(on_head), Some(elsewhere), Some(_), Some(remotes)) = (
+    let (Some(on_head), Some(elsewhere), Some(gone), Some(_), Some(remotes)) = (
         refs.unpublished_on_head,
         refs.unpublished_elsewhere,
+        refs.unpublished_gone,
         refs.stashes,
         &refs.remotes,
     ) else {
         return Err("The reader left out facts of a copy it read.".into());
     };
-    if on_head > UNPUBLISHED_LIMIT + 1 || elsewhere > UNPUBLISHED_LIMIT + 1 {
+    if on_head > UNPUBLISHED_LIMIT + 1
+        || elsewhere > UNPUBLISHED_LIMIT + 1
+        || gone > UNPUBLISHED_LIMIT + 1
+    {
         return Err("The reader counted more unpublished commits than it counts.".into());
     }
     if let Some(branch) = &refs.branch {
@@ -460,7 +469,7 @@ pub(crate) mod tests {
 
     /// A reader that misbehaves as `how` says, as one stuck or broken by hostile data would.
     fn misbehave(how: &str, mut output: impl Write) -> i32 {
-        let refs = r#"{"phase":"refs","outcome":"read","detail":null,"branch":"main","head":null,"lastCommitAt":null,"unpublishedOnHead":0,"unpublishedElsewhere":0,"stashes":0,"syncedAt":null,"remotes":[],"operation":null}"#;
+        let refs = r#"{"phase":"refs","outcome":"read","detail":null,"branch":"main","head":null,"lastCommitAt":null,"unpublishedOnHead":0,"unpublishedElsewhere":0,"unpublishedGone":0,"stashes":0,"syncedAt":null,"remotes":[],"operation":null}"#;
         match how {
             // Its refs, and then nothing more: stuck in the working tree.
             "stall" => {
@@ -784,21 +793,39 @@ pub(crate) mod tests {
         let head = lines(&["rev-parse", "-q", "--verify", "HEAD"]).pop();
         let branch = lines(&["symbolic-ref", "-q", "--short", "HEAD"]).pop();
         let count = |args: &[&str]| -> u32 { lines(args)[0].parse().unwrap() };
-        let others: Vec<String> = lines(&["for-each-ref", "--format=%(refname)", "refs/heads"])
-            .into_iter()
-            .filter(|name| Some(name.trim_start_matches("refs/heads/")) != branch.as_deref())
-            .collect();
-        let unpublished_elsewhere = if others.is_empty() {
-            0
-        } else {
+        // `git branch -vv` says «gone» for an upstream that is configured but no longer exists.
+        let mut gone: Vec<String> = Vec::new();
+        let mut others: Vec<String> = Vec::new();
+        for line in lines(&[
+            "for-each-ref",
+            "--format=%(refname) %(upstream:track)",
+            "refs/heads",
+        ]) {
+            let (name, track) = line.split_once(' ').unwrap_or((line.as_str(), ""));
+            if Some(name.trim_start_matches("refs/heads/")) == branch.as_deref() {
+                continue;
+            }
+            if track == "[gone]" {
+                gone.push(name.to_owned());
+            } else {
+                others.push(name.to_owned());
+            }
+        }
+        let not = |tips: &[String], also: &[String]| -> u32 {
+            if tips.is_empty() {
+                return 0;
+            }
             let mut args = vec!["rev-list", "--count"];
-            args.extend(others.iter().map(String::as_str));
+            args.extend(tips.iter().map(String::as_str));
             args.extend(["--not", "--remotes"]);
+            args.extend(also.iter().map(String::as_str));
             if head.is_some() {
                 args.push("HEAD");
             }
             count(&args)
         };
+        let unpublished_elsewhere = not(&others, &[]);
+        let unpublished_gone = not(&gone, &others);
         let mut times: Vec<i64> = lines(&[
             "for-each-ref",
             "--format=%(committerdate:unix)",
@@ -826,6 +853,7 @@ pub(crate) mod tests {
             head,
             last_commit_at: times.into_iter().max(),
             unpublished_elsewhere: Some(unpublished_elsewhere),
+            unpublished_gone: Some(unpublished_gone),
             stashes: Some(lines(&["stash", "list"]).len() as u32),
             ..Refs::default()
         };
@@ -920,6 +948,31 @@ pub(crate) mod tests {
         let expected = as_git_reads(&unborn);
         assert_eq!(expected.0.head, None);
         assert_eq!(comparable(&read(&unborn)), expected);
+
+        // A branch that was published and whose remote branch was then deleted, as after a
+        // merge by squash: its commits count apart, not as work on no remote. A branch never
+        // published still counts as before, and a commit both hold counts once, with it.
+        let squashed = fresh("squashed");
+        let bare = root.join("squashed.git");
+        std::fs::create_dir(&bare).unwrap();
+        git(&bare, &["init", "-q", "--bare", "-b", "main"]);
+        commit(&squashed, "a.txt", "a\n", "a");
+        git(&squashed, &["remote", "add", "origin", &path_text(&bare)]);
+        git(&squashed, &["push", "-q", "origin", "main"]);
+        git(&squashed, &["checkout", "-q", "-b", "merged"]);
+        commit(&squashed, "e.txt", "e\n", "e");
+        commit(&squashed, "f.txt", "f\n", "f");
+        git(&squashed, &["push", "-q", "-u", "origin", "merged"]);
+        commit(&squashed, "g.txt", "g\n", "g");
+        git(&squashed, &["checkout", "-q", "-b", "local", "main"]);
+        commit(&squashed, "h.txt", "h\n", "h");
+        git(&squashed, &["checkout", "-q", "main"]);
+        git(&squashed, &["push", "-q", "origin", "--delete", "merged"]);
+        git(&squashed, &["fetch", "-q", "--prune", "origin"]);
+        let expected = as_git_reads(&squashed);
+        assert_eq!(expected.0.unpublished_elsewhere, Some(1));
+        assert_eq!(expected.0.unpublished_gone, Some(3));
+        assert_eq!(comparable(&read(&squashed)), expected);
 
         // A merge left halfway, with its conflict counted as a change.
         let merge = fresh("merge");
@@ -1290,6 +1343,7 @@ pub(crate) mod tests {
             outcome: "read".into(),
             unpublished_on_head: Some(0),
             unpublished_elsewhere: Some(0),
+            unpublished_gone: Some(0),
             stashes: Some(0),
             remotes: Some(vec![]),
             ..Refs::default()
@@ -1328,6 +1382,20 @@ pub(crate) mod tests {
             (
                 Refs {
                     unpublished_on_head: Some(UNPUBLISHED_LIMIT + 2),
+                    ..read.clone()
+                },
+                "more unpublished",
+            ),
+            (
+                Refs {
+                    unpublished_gone: None,
+                    ..read.clone()
+                },
+                "left out facts",
+            ),
+            (
+                Refs {
+                    unpublished_gone: Some(UNPUBLISHED_LIMIT + 2),
                     ..read.clone()
                 },
                 "more unpublished",

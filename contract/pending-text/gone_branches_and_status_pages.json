@@ -1,0 +1,110 @@
+{
+  "about": "Commits on branches whose remote branch was deleted, 1001 as 1000+, and a status page in words: the date «Revisado» gives and how many whole days before the reading, no date, or why there is no section, without its final period.",
+  "now": "2026-12-15T12:00:00Z",
+  "entries": [
+    {
+      "kind": "localCopy",
+      "reasons": ["unpublished", "gone_branches"],
+      "reading": {
+        "observedAt": "2026-12-15T11:00:00Z",
+        "operation": null,
+        "changed": 0,
+        "untracked": 0,
+        "unverifiable": 0,
+        "unpublishedOnHead": 1,
+        "unpublishedElsewhere": 0,
+        "unpublishedGone": 3,
+        "stashes": 0
+      },
+      "says": [
+        "1 commit on no remote",
+        "3 commits on branches whose remote branch was deleted (perhaps merged already)"
+      ],
+      "read": "1 hour ago"
+    },
+    {
+      "kind": "localCopy",
+      "reasons": ["gone_branches"],
+      "reading": {
+        "observedAt": "2026-12-15T11:00:00Z",
+        "unpublishedOnHead": 0,
+        "unpublishedElsewhere": 0,
+        "unpublishedGone": 1001,
+        "stashes": 0
+      },
+      "says": [
+        "1000+ commits on branches whose remote branch was deleted (perhaps merged already)"
+      ],
+      "read": "1 hour ago"
+    },
+    {
+      "kind": "localCopy",
+      "reasons": ["gone_branches"],
+      "reading": {
+        "observedAt": "2026-12-15T11:00:00Z",
+        "unpublishedOnHead": 0,
+        "unpublishedElsewhere": 0,
+        "unpublishedGone": 1,
+        "stashes": 0
+      },
+      "says": ["1 commit on branches whose remote branch was deleted (perhaps merged already)"],
+      "read": "1 hour ago"
+    },
+    {
+      "kind": "repository",
+      "reasons": ["status_old"],
+      "reading": {
+        "observedAt": "2026-12-15T09:00:00Z",
+        "defaultBranch": "main",
+        "statusPage": {
+          "path": "docs/estado.md",
+          "section": "- **Revisado:** 2026-11-30",
+          "detail": null,
+          "reviewedOn": "2026-11-30"
+        }
+      },
+      "says": [
+        "its status page (docs/estado.md) was last reviewed on 2026-11-30, 15 days before it was read"
+      ],
+      "read": "3 hours ago"
+    },
+    {
+      "kind": "repository",
+      "reasons": ["pr_waiting", "status_old"],
+      "reading": {
+        "observedAt": "2026-12-15T09:00:00Z",
+        "defaultBranch": "main",
+        "pullRequests": [{ "number": 7, "updatedAt": "2026-12-01T09:00:00Z", "draft": false }],
+        "statusPage": {
+          "path": "docs/ESTADO.md",
+          "section": "Nothing dated.",
+          "detail": null,
+          "reviewedOn": null
+        }
+      },
+      "says": [
+        "1 pull request unchanged for more than 7 days (#7)",
+        "its status page (docs/ESTADO.md) gives no «Revisado» date DevHQ reads"
+      ],
+      "read": "3 hours ago"
+    },
+    {
+      "kind": "repository",
+      "reasons": ["status_old"],
+      "reading": {
+        "observedAt": "2026-12-15T09:00:00Z",
+        "defaultBranch": "main",
+        "statusPage": {
+          "path": "docs/STATUS.md",
+          "section": null,
+          "detail": "docs/STATUS.md has no section «Estado en corto».",
+          "reviewedOn": null
+        }
+      },
+      "says": [
+        "its status page (docs/STATUS.md) says nothing DevHQ reads: docs/STATUS.md has no section «Estado en corto»"
+      ],
+      "read": "3 hours ago"
+    }
+  ]
+}

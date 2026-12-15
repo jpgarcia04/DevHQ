@@ -415,19 +415,19 @@ fn no_command_changes_an_inventory_the_window_does_not_serve() {
             "schema_outdated",
         ),
         (
-            "v17, rollback journal",
+            "v18, rollback journal",
             |path| {
-                let db = database_at(path, 16);
+                let db = database_at(path, 17);
                 db.execute_batch(ROWS).unwrap();
-                db.pragma_update(None, "user_version", 17).unwrap();
+                db.pragma_update(None, "user_version", 18).unwrap();
             },
             "schema_newer",
         ),
         (
-            "v17, write-ahead log",
+            "v18, write-ahead log",
             |path| {
-                let db = database_at(path, 16);
-                db.pragma_update(None, "user_version", 17).unwrap();
+                let db = database_at(path, 17);
+                db.pragma_update(None, "user_version", 18).unwrap();
                 db.pragma_update(None, "journal_mode", "WAL").unwrap();
             },
             "schema_newer",
@@ -448,9 +448,9 @@ fn no_command_changes_an_inventory_the_window_does_not_serve() {
             "not_an_inventory",
         ),
         (
-            "stamped 16 without the schema's structure",
+            "stamped 17 without the schema's structure",
             |path| {
-                database_at(path, 16)
+                database_at(path, 17)
                     .execute_batch("DROP TABLE agent_access;")
                     .unwrap()
             },
@@ -616,7 +616,7 @@ fn serves_an_outdated_inventory_once_the_person_upgrades_it() {
     let upgraded = invoke(&window, "upgrade_inventory", consent.clone()).unwrap();
     assert_eq!(
         (&upgraded["from"], &upgraded["to"]),
-        (&json!(6), &json!(16))
+        (&json!(6), &json!(17))
     );
     let backup = PathBuf::from(upgraded["backup"]["path"].as_str().unwrap());
     assert!(
@@ -641,7 +641,7 @@ fn serves_an_outdated_inventory_once_the_person_upgrades_it() {
     let again = invoke(&window, "upgrade_inventory", consent).unwrap();
     assert_eq!(
         (&again["from"], &again["backup"]),
-        (&json!(16), &Value::Null)
+        (&json!(17), &Value::Null)
     );
     assert_eq!(
         std::fs::read_dir(backup.parent().unwrap()).unwrap().count(),
@@ -692,6 +692,7 @@ fn every_answer_has_the_shape_the_window_expects() {
         last_commit_at: Some(at("09:00")),
         unpublished_on_head: Some(2),
         unpublished_elsewhere: Some(0),
+        unpublished_gone: Some(3),
         stashes: Some(1),
         synced_at: Some(at("08:00")),
         remotes: Some(vec![
@@ -777,6 +778,16 @@ fn every_answer_has_the_shape_the_window_expects() {
                 parents: vec![],
             },
         ]),
+        status_page: Some(crate::github::readings::StatusPageReading {
+            path: "docs/estado.md".into(),
+            section: Some(
+                "- **Revisado:** 2025-12-01\n- **En pausa:** no\n\n### Siguiente paso\n\nAudit the dependencies."
+                    .into(),
+            ),
+            detail: None,
+            reviewed_on: Some("2025-12-01".into()),
+            paused: Some("no".into()),
+        }),
         newest_commit: Some(crate::github::readings::NewestCommit {
             commit: "fedcba9876543210fedcba9876543210fedcba98".into(),
             committed_at: at("09:10"),
@@ -967,6 +978,7 @@ fn every_answer_has_the_shape_the_window_expects() {
                     commits_kept: None,
                     commits_more: None,
                     commits_detail: None,
+                    status_page: None,
                     ..platform_on_github.clone()
                 }),
                 moved_since_read: true,

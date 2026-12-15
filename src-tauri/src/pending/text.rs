@@ -37,6 +37,18 @@ pub struct TextReading {
     pub default_branch: Option<String>,
     pub workflows: Option<Vec<TextWorkflow>>,
     pub pull_requests: Option<Vec<TextPullRequest>>,
+    pub unpublished_gone: Option<i64>,
+    pub status_page: Option<TextStatusPage>,
+}
+
+/// A system's status page, as the sentences need it.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TextStatusPage {
+    pub path: String,
+    pub section: Option<String>,
+    pub detail: Option<String>,
+    pub reviewed_on: Option<String>,
 }
 
 /// A workflow's newest run that concluded something, by name.
@@ -119,6 +131,7 @@ impl TextFacts {
                 unverifiable: reading.unverifiable,
                 unpublished_on_head: reading.unpublished_on_head,
                 unpublished_elsewhere: reading.unpublished_elsewhere,
+                unpublished_gone: reading.unpublished_gone,
                 stashes: reading.stashes,
                 ..TextReading::default()
             }),
@@ -183,6 +196,12 @@ impl TextFacts {
                         })
                         .collect()
                 }),
+                status_page: reading.status_page.as_ref().map(|page| TextStatusPage {
+                    path: page.path.clone(),
+                    section: page.section.clone(),
+                    detail: page.detail.clone(),
+                    reviewed_on: page.reviewed_on.clone(),
+                }),
                 ..TextReading::default()
             }),
             declared_version: None,
@@ -240,6 +259,37 @@ fn millis(value: &str) -> Option<i64> {
     parse_time(value, "A time").ok()
 }
 
+/// What a status page read with a repository says for `status_old`.
+fn status_text(reading: Option<&TextReading>) -> String {
+    let page = reading.and_then(|reading| reading.status_page.clone());
+    let Some(page) = page else {
+        return "its status page was not read".to_owned();
+    };
+    let path = page.path;
+    if page.section.is_none() {
+        let why = page
+            .detail
+            .as_deref()
+            .map_or("it could not be read", |detail| {
+                detail.strip_suffix('.').unwrap_or(detail)
+            })
+            .to_owned();
+        return format!("its status page ({path}) says nothing DevHQ reads: {why}");
+    }
+    let (Some(reviewed), Some(read_at)) = (
+        page.reviewed_on,
+        reading.and_then(|reading| millis(&reading.observed_at)),
+    ) else {
+        return format!("its status page ({path}) gives no «Revisado» date DevHQ reads");
+    };
+    let days = millis(&format!("{reviewed}T00:00:00Z"))
+        .map_or(0, |reviewed_at| (read_at - reviewed_at) / DAY_MS);
+    format!(
+        "its status page ({path}) was last reviewed on {reviewed}, {} before it was read",
+        counted(days, "day", "days")
+    )
+}
+
 /// What a repository's reading says for one reason.
 fn repository_text(reason: &str, reading: Option<&TextReading>) -> String {
     match reason {
@@ -292,6 +342,7 @@ fn repository_text(reason: &str, reading: Option<&TextReading>) -> String {
                     .strip_suffix('.')
                     .unwrap_or(detail))
         ),
+        "status_old" => status_text(reading),
         "never_read" => "never read on GitHub".to_owned(),
         "old_reading" => format!(
             "read more than {} ago",
@@ -339,6 +390,18 @@ fn reading_text(reason: &str, facts: &TextFacts) -> String {
             )
         }
         "stashes" => counted(count(|r| r.stashes), "stash", "stashes"),
+        "gone_branches" => {
+            let commits = count(|r| r.unpublished_gone);
+            let number = if commits > UNPUBLISHED_LIMIT {
+                format!("{UNPUBLISHED_LIMIT}+")
+            } else {
+                commits.to_string()
+            };
+            format!(
+                "{number} {} on branches whose remote branch was deleted (perhaps merged already)",
+                if commits == 1 { "commit" } else { "commits" }
+            )
+        }
         "version_differs" => format!(
             "the file declared {}, the inventory {}",
             reading

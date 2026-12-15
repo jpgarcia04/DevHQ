@@ -13,12 +13,16 @@
 //! - Reasons, most urgent first: a workflow whose newest run on a repository's default branch did
 //!   not pass (`main_failing`), the only thing on the list that may be breaking something now; an
 //!   operation left halfway in a copy (`operation`), changed, new or unverifiable files (`changes`),
-//!   commits on no remote (`unpublished`), stashes (`stashes`), a pull request that had not changed
+//!   commits on no remote (`unpublished`), stashes (`stashes`), commits only on local branches
+//!   whose remote branch was deleted, perhaps merged by squash (`gone_branches`), a pull request that had not changed
 //!   for more than `WAITING_MS` when its repository was read (`pr_waiting`), an installed file that declared another version than its application (`version_differs`), an
 //!   installed build that is not what a local copy of the same system on the same machine held
 //!   (`not_installed`: another commit than HEAD, or, without a declared commit, a newer one), a copy
 //!   or an installed build that the default branch on GitHub had commits after (`main_ahead`: see
-//!   `github::readings::compare_with_main`; for a build without a declared commit, newer ones), not
+//!   `github::readings::compare_with_main`; for a build without a declared commit, newer ones), a
+//!   system's status page whose «Revisado» was more than `STATUS_OLD_MS` before its repository was
+//!   read, or that has no readable date, no section «Estado en corto» or could not be read
+//!   (`status_old`), not
 //!   found or not readable where declared (`not_found`; for a repository, GitHub's refusal or no
 //!   answer), never read on this workstation (`never_read`), and a reading on this workstation older
 //!   than `OLD_READING_MS` (`old_reading`), which DevHQ could renew by reading it again. A repository
@@ -43,17 +47,22 @@ pub const OLD_READING_MS: i64 = 3 * 24 * 60 * 60 * 1000;
 /// waiting: seven days.
 pub const WAITING_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
+/// A status page whose «Revisado» was this long before its repository was read is old: 14 days.
+pub const STATUS_OLD_MS: i64 = 14 * 24 * 60 * 60 * 1000;
+
 /// Every reason, most urgent first: an item ranks by the position of its first one.
-const REASONS: [&str; 12] = [
+const REASONS: [&str; 14] = [
     "main_failing",
     "operation",
     "changes",
     "unpublished",
     "stashes",
+    "gone_branches",
     "pr_waiting",
     "version_differs",
     "not_installed",
     "main_ahead",
+    "status_old",
     "not_found",
     "never_read",
     "old_reading",
@@ -67,6 +76,8 @@ pub struct CopyReadingFacts {
     pub observed_at: String,
     pub unpublished_on_head: Option<i64>,
     pub unpublished_elsewhere: Option<i64>,
+    #[serde(default)]
+    pub unpublished_gone: Option<i64>,
     pub stashes: Option<i64>,
     pub changed: Option<i64>,
     pub untracked: Option<i64>,
@@ -163,6 +174,18 @@ pub struct RepositoryReadingFacts {
     pub observed_at: String,
     pub workflows: Option<Vec<WorkflowFacts>>,
     pub pull_requests: Option<Vec<PullRequestFacts>>,
+    /// The system's status page, when one was read with the repository.
+    #[serde(default)]
+    pub status_page: Option<StatusPageFacts>,
+}
+
+/// What the rules need of a status page: whether its section was read, and the date of its
+/// «Revisado».
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusPageFacts {
+    pub section: Option<String>,
+    pub reviewed_on: Option<String>,
 }
 
 /// What the rules need of a declared repository on GitHub.
@@ -201,6 +224,10 @@ impl From<&GithubRepository> for RepositoryFacts {
                             })
                             .collect()
                     }),
+                    status_page: reading.status_page.as_ref().map(|page| StatusPageFacts {
+                        section: page.section.clone(),
+                        reviewed_on: page.reviewed_on.clone(),
+                    }),
                 }),
         }
     }
@@ -217,6 +244,7 @@ impl From<&LocalCopy> for CopyFacts {
                 observed_at: reading.observed_at.clone(),
                 unpublished_on_head: reading.unpublished_on_head,
                 unpublished_elsewhere: reading.unpublished_elsewhere,
+                unpublished_gone: reading.unpublished_gone,
                 stashes: reading.stashes,
                 changed: reading.changed,
                 untracked: reading.untracked,
@@ -270,6 +298,15 @@ fn millis(value: &str) -> Result<i64, ApiError> {
     parse_time(value, "A stored time").map_err(|error| ApiError::database(error.message))
 }
 
+/// Whether a status page read at `read_at` needs looking at: no section, no readable «Revisado»,
+/// or one more than `STATUS_OLD_MS` before the reading.
+fn status_old(page: &StatusPageFacts, read_at: i64) -> Result<bool, ApiError> {
+    let (Some(_), Some(reviewed)) = (&page.section, &page.reviewed_on) else {
+        return Ok(true);
+    };
+    Ok(read_at - millis(&format!("{reviewed}T00:00:00Z"))? > STATUS_OLD_MS)
+}
+
 /// Whether a reading on this workstation is old enough to be worth renewing.
 fn old(observed_at: &str, here: bool, now: i64) -> Result<bool, ApiError> {
     Ok(here && now - millis(observed_at)? > OLD_READING_MS)
@@ -314,6 +351,9 @@ pub fn assess(
                     }
                     if some(reading.stashes) {
                         reasons.push("stashes");
+                    }
+                    if some(reading.unpublished_gone) {
+                        reasons.push("gone_branches");
                     }
                     if main_ahead(copy.against_main.as_ref()) {
                         reasons.push("main_ahead");
@@ -400,6 +440,11 @@ pub fn assess(
                     if waiting {
                         reasons.push("pr_waiting");
                     }
+                    if let Some(page) = &reading.status_page {
+                        if status_old(page, read_at)? {
+                            reasons.push("status_old");
+                        }
+                    }
                 } else {
                     reasons.push("not_found");
                 }
@@ -483,6 +528,7 @@ mod tests {
                 observed_at: "yesterday".into(),
                 unpublished_on_head: None,
                 unpublished_elsewhere: None,
+                unpublished_gone: None,
                 stashes: None,
                 changed: None,
                 untracked: None,

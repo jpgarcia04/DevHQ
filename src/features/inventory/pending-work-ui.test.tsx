@@ -50,6 +50,7 @@ function copyReading(facts: Partial<CopyReading> = {}): CopyReading {
     lastCommitAt: minutesFromNow(-60 * 24),
     unpublishedOnHead: 2,
     unpublishedElsewhere: 0,
+    unpublishedGone: 0,
     stashes: 0,
     syncedAt: minutesFromNow(-60 * 24),
     remotes: [{ name: 'origin', url: 'git@github.example:ana/shop.git' }],
@@ -181,6 +182,7 @@ const shopOnGithub: GithubRepository = {
     commitsKept: 12,
     commitsMore: false,
     commitsDetail: null,
+    statusPage: null,
   },
   movedSinceRead: false,
 }
@@ -436,6 +438,54 @@ describe('Pending work in Overview', () => {
       'Not read: GitHub refused the token (401): it expired, was revoked or is not valid',
     )
     expect(within(section).getByRole('button', { name: 'Read GitHub' })).toBeEnabled()
+  })
+
+  it('says commits of branches whose remote was deleted apart, and an old status page with its section', () => {
+    const squashed = {
+      ...shopCopy,
+      latest: copyReading({ unpublishedOnHead: 0, unpublishedGone: 3 }),
+    }
+    const reviewedLongAgo: GithubRepository = {
+      ...shopOnGithub,
+      latest: {
+        ...shopOnGithub.latest!,
+        workflows: [],
+        pullRequests: [],
+        statusPage: {
+          path: 'docs/estado.md',
+          section: '- **Revisado:** 2020-01-01\n\n### Siguiente paso\n\nShip the audit.',
+          detail: null,
+          reviewedOn: '2020-01-01',
+          paused: null,
+        },
+      },
+    }
+    renderWith(
+      inventoryContext({
+        snapshot: {
+          ...snapshot,
+          localCopies: [squashed],
+          installations: [],
+          githubRepositories: [reviewedLongAgo],
+        },
+        thisWorkstation: laptop,
+        now: testNow,
+      }),
+      <PendingWorkOverview />,
+    )
+    const section = screen.getByRole('region', { name: /Pending work/ })
+    const rows = within(section).getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent(
+      '3 commits on branches whose remote branch was deleted (perhaps merged already)',
+    )
+    expect(rows[0]).not.toHaveTextContent('on no remote')
+    expect(rows[1]).toHaveTextContent(
+      'Its status page (docs/estado.md) was last reviewed on 2020-01-01',
+    )
+    // The section itself, quoted as its people wrote it.
+    expect(within(rows[1]!).getByText(/Estado en corto, in docs\/estado.md/)).toBeInTheDocument()
+    expect(rows[1]).toHaveTextContent('Ship the audit.')
   })
 
   it('says it beside the ecosystem status, which stays about health', () => {

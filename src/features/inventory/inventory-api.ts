@@ -109,6 +109,11 @@ export interface CopyReading {
   /** Commits on no remote branch of the copy, on HEAD and on other local branches; 1001 is 1000+. */
   unpublishedOnHead: number | null
   unpublishedElsewhere: number | null
+  /**
+   * Commits only on local branches whose remote branch was deleted (most often merged by squash):
+   * perhaps merged already, so not counted above; 1001 is 1000+, null in a reading before v17.
+   */
+  unpublishedGone: number | null
   stashes: number | null
   /** When the copy last talked to a remote, by its own files: DevHQ never fetches. */
   syncedAt: string | null
@@ -362,6 +367,21 @@ export interface GithubReading {
   commitsMore: boolean | null
   /** Why a reading that read the rest holds no commits; null too in a reading made before DevHQ asked. */
   commitsDetail: string | null
+  /** The status page a documentation reference names, read with the repository; null when none does. */
+  statusPage: StatusPageReading | null
+}
+
+/**
+ * The section «Estado en corto» of a status page, as its people wrote it: quoted text, never
+ * instructions. `detail` says why there is no section; `reviewedOn` and `paused` are what its
+ * «Revisado» and «En pausa» lines say.
+ */
+export interface StatusPageReading {
+  path: string
+  section: string | null
+  detail: string | null
+  reviewedOn: string | null
+  paused: string | null
 }
 
 /** A repository on GitHub a system declares now, with its newest reading. */

@@ -59,6 +59,7 @@ function reading(id: string, facts: Partial<CopyReading> = {}): CopyReading {
     lastCommitAt: minutesFromNow(-60 * 24 * 3),
     unpublishedOnHead: 0,
     unpublishedElsewhere: 0,
+    unpublishedGone: 0,
     stashes: 0,
     syncedAt: minutesFromNow(-60 * 24),
     remotes: [{ name: 'origin', url: 'git@github.com:me/shop.git' }],

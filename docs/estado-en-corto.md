@@ -1,9 +1,9 @@
 # Leer el «Estado en corto» de cada sistema
 
-Estado: **aprobada** (15 dic 2026), por construir: la persona la aprobó tal cual (14 días; la pausa, solo
-como texto de la página). Reescribe la regla de
-[docs/vision.md](vision.md) «Contexto para agentes» y la especificación en el mismo commit que la
-construya, y sale en un solo instalador (0.2.8). Los sistemas de los ejemplos son inventados.
+Estado: **construida** en DevHQ 0.2.8 (aprobada el 15 dic 2026 tal cual: 14 días; la pausa, solo como
+texto de la página). La regla de [docs/vision.md](vision.md) «Contexto para agentes» y la
+[especificación](especificacion.md) («Repositorios en GitHub», «Trabajo pendiente», «Copias locales»,
+«Puerta para agentes») se reescribieron en el mismo cambio; «Al construirla» dice en qué se apartó. Los sistemas de los ejemplos son inventados.
 
 ## El problema
 
@@ -100,9 +100,9 @@ la puerta nunca toca el token.
 
 ## Lo que cuesta
 
-- **Un esquema nuevo (v17)**, con una tabla para las lecturas de la página de estado: «Back up and
-  upgrade» al instalar. El lector de copias no cambia de esquema: su número nuevo cabe en la lectura
-  que ya guarda.
+- **Un esquema nuevo (v17)**: una columna en `github_readings` para la página de estado y otra en
+  `copy_readings` para los commits de ramas cuyo remoto se borró (el número nuevo del lector también
+  necesita columna). «Back up and upgrade» al instalar.
 - **Un solo instalador (0.2.8)** con las tres partes y el arreglo de «Antes de construir», si lo hay.
 - **Una corrida de Windows** por el cambio del lector. El repositorio es público, así que no gasta
   minutos de pago.
@@ -119,3 +119,17 @@ la puerta nunca toca el token.
 
 1. 14 días para dar por vieja una página de estado.
 2. «En pausa» solo como texto de la página; un ciclo de vida `paused` se valora aparte.
+
+## Al construirla
+
+- **La antigüedad que la puerta dice primero es la de la lectura más nueva**, no la de la más vieja.
+  Una lectura vieja suelta ya sale en su entrada (`old_reading`); lo que el agente no sabía es que la
+  ventana no había leído nada desde hacía días. Si incluso la más nueva pasa de tres días, `attention`
+  y `pendingWork.lines` lo dicen primero.
+- **No se guarda el commit de la página**, solo su ruta y el momento de la lectura: la API de
+  contenidos da el blob, no el commit, y pedirlo sería otra llamada por repositorio.
+- **«En pausa» sale en la puerta** (`get_system` lo cita, y dice «paused» cuando empieza por «sí»),
+  y en la ventana dentro de la sección desplegable del repositorio en Pending work, no como un estado
+  propio en Overview: la persona eligió la pausa solo como texto.
+- **Antes de construir, punto 1**: no se encontró un fallo de DevHQ que arreglar: la ventana no había
+  vuelto a abrirse desde aquellas lecturas, y lo que corría era una puerta, que no lee.
