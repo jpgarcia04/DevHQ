@@ -1,6 +1,7 @@
 # Leer el «Estado en corto» de cada sistema
 
-Estado: **propuesta** (15 dic 2026), sin código. Si la persona la aprueba, reescribe la regla de
+Estado: **aprobada** (15 dic 2026), por construir: la persona la aprobó tal cual (14 días; la pausa, solo
+como texto de la página). Reescribe la regla de
 [docs/vision.md](vision.md) «Contexto para agentes» y la especificación en el mismo commit que la
 construya, y sale en un solo instalador (0.2.8). Los sistemas de los ejemplos son inventados.
 
@@ -114,8 +115,7 @@ la puerta nunca toca el token.
   persona; un estado `paused` propio sería otro cambio de esquema, que se valora aparte.
 - Validar que lo que dice la página sea cierto: es lo que alguien escribió, con su fecha.
 
-## Preguntas para la persona
+## Lo que respondió la persona
 
-1. ¿14 días para dar por vieja una página de estado, o prefieres otro plazo?
-2. ¿«En pausa» solo como texto de la página (esta propuesta) o, más adelante, un ciclo de vida
-   `paused` en el inventario?
+1. 14 días para dar por vieja una página de estado.
+2. «En pausa» solo como texto de la página; un ciclo de vida `paused` se valora aparte.
