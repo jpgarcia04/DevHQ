@@ -12,6 +12,53 @@ puerta, el registro de cambios, las referencias y la etapa 3, sus checks y la pr
 en las caminatas) queda en la historia de git de esta nota y en
 [etapa-3-copias-locales.md](etapa-3-copias-locales.md).
 
+## Estado en corto
+
+- **Revisado:** 2026-12-15
+- **En pausa:** no
+- **Versión:** 0.2.7 (esquema v16) en `main` y en el último instalador.
+
+### Qué cambió
+
+- 2026-12-07: [#40](https://github.com/jpgarcia04/DevHQ/pull/40), 0.2.7: la puerta responde en
+  frases «¿cómo va este sistema?» y «¿en qué trabajé últimamente?».
+- 2026-12-02: [#39](https://github.com/jpgarcia04/DevHQ/pull/39), 0.2.6: qué tenía la rama principal
+  en GitHub que una copia o lo instalado no tiene.
+
+### Te toca a JP
+
+- Lo de «Lo que solo se puede hacer en la laptop», abajo: Claude Code y Codex registrados de verdad
+  con la ventana abierta.
+
+### Espera a un agente
+
+- Escribir la decisión de la 0.2.8, antes de tocar código: que el trabajo pendiente no cuente como
+  commits sin publicar los de una rama ya fusionada cuya rama remota se borró; que la puerta pueda
+  traer lecturas frescas sin abrir la ventana; y que DevHQ lea esta sección «Estado en corto» de la
+  página de estado que declara cada sistema. Lo último cambia la regla de que DevHQ no lee
+  documentación, así que la decisión reescribe esa regla aquí, en la especificación y en
+  `CLAUDE.md`.
+
+### Bloqueado por
+
+- Nada.
+
+### Decisiones abiertas
+
+- La decisión de la 0.2.8 (arriba).
+- La próxima prioridad después de ella y la propuesta de abrir una referencia («Qué hacer, en
+  orden», abajo).
+
+### Siguiente paso
+
+Escribir la decisión de la 0.2.8.
+
+_Formato común del ecosistema de JP: las mismas secciones, con los mismos títulos, en la página de
+estado de cada repositorio, para que una persona, un agente o DevHQ sepa en un minuto en qué va.
+Quien cambie algo de esto (un PR fusionado, una medida, una reinstalación, una decisión) lo pone al
+día en el mismo PR, con la fecha de «Revisado». Lo que no se sabe se escribe como pregunta, nunca se
+inventa._
+
 ## Dónde está `main`
 
 Versión 0.2.7, esquema v16. Desde octubre entraron, además de lo de entonces, la actualización
