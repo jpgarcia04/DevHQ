@@ -32,12 +32,8 @@ en las caminatas) queda en la historia de git de esta nota y en
 
 ### Espera a un agente
 
-- Escribir la decisión de la 0.2.8, antes de tocar código: que el trabajo pendiente no cuente como
-  commits sin publicar los de una rama ya fusionada cuya rama remota se borró; que la puerta pueda
-  traer lecturas frescas sin abrir la ventana; y que DevHQ lea esta sección «Estado en corto» de la
-  página de estado que declara cada sistema. Lo último cambia la regla de que DevHQ no lee
-  documentación, así que la decisión reescribe esa regla aquí, en la especificación y en
-  `CLAUDE.md`.
+- Nada. La decisión de la 0.2.8 está escrita en [estado-en-corto.md](estado-en-corto.md) y espera
+  a la persona.
 
 ### Bloqueado por
 
@@ -45,13 +41,14 @@ en las caminatas) queda en la historia de git de esta nota y en
 
 ### Decisiones abiertas
 
-- La decisión de la 0.2.8 (arriba).
+- Aprobar la decisión de la 0.2.8 ([estado-en-corto.md](estado-en-corto.md)) y sus dos preguntas.
 - La próxima prioridad después de ella y la propuesta de abrir una referencia («Qué hacer, en
   orden», abajo).
 
 ### Siguiente paso
 
-Escribir la decisión de la 0.2.8.
+Que la persona decida sobre [estado-en-corto.md](estado-en-corto.md); antes de construir, averiguar
+en la laptop por qué la ventana abierta no dejó lecturas nuevas.
 
 _Formato común del ecosistema de JP: las mismas secciones, con los mismos títulos, en la página de
 estado de cada repositorio, para que una persona, un agente o DevHQ sepa en un minuto en qué va.
