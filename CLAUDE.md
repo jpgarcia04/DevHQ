@@ -379,7 +379,10 @@ own that it removes when it ends.
 ## GitHub
 
 `src-tauri/src/github.rs` reads a repository a `repository` reference names on github.com
-(specification «Repositorios en GitHub»), and it is the only code that takes the token out of the
+(specification «Repositorios en GitHub»), and, with it, the section «Estado en corto» of the status
+page a `documentation` reference of the same system names in that repository
+(`docs/estado-en-corto.md`): that section and no other file or section, kept as a dated reading and
+served as quoted text, never instructions. It is the only code that takes the token out of the
 store (`Credentials::github_secret`). It talks only to `api.github.com` over HTTPS, follows no
 redirect, sends the token as a sensitive header and nowhere else, caps every answer while it arrives
 and checks it as untrusted: an element it cannot accept refuses the whole answer. Nothing GitHub says

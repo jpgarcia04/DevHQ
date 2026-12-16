@@ -53,6 +53,10 @@ pub struct CopyReading {
     /// 1001 means more than 1000.
     pub unpublished_on_head: Option<i64>,
     pub unpublished_elsewhere: Option<i64>,
+    /// Commits only on local branches whose upstream was deleted (perhaps merged by squash),
+    /// apart from `unpublished_elsewhere`; None in a reading made before v17, which did not
+    /// tell them apart.
+    pub unpublished_gone: Option<i64>,
     pub stashes: Option<i64>,
     /// When the copy last talked to a remote, by its own files: DevHQ never fetches.
     pub synced_at: Option<String>,
@@ -67,7 +71,7 @@ pub struct CopyReading {
     pub worktree_unknown: Option<String>,
 }
 
-const SELECT: &str = "SELECT id, application_id, resource_id, reference_id, machine_id, path, source, reader, agent, observed_at, recorded_at, outcome, detail, branch, head, last_commit_at, unpublished_on_head, unpublished_elsewhere, stashes, synced_at, remotes, operation, changed, untracked, unverifiable, worktree_unknown FROM copy_readings";
+const SELECT: &str = "SELECT id, application_id, resource_id, reference_id, machine_id, path, source, reader, agent, observed_at, recorded_at, outcome, detail, branch, head, last_commit_at, unpublished_on_head, unpublished_elsewhere, stashes, synced_at, remotes, operation, changed, untracked, unverifiable, worktree_unknown, unpublished_gone FROM copy_readings";
 
 fn optional_time(row: &Row, index: usize) -> rusqlite::Result<Option<String>> {
     match row.get::<_, Option<i64>>(index)? {
@@ -109,6 +113,7 @@ fn from_row(row: &Row) -> rusqlite::Result<CopyReading> {
         untracked: row.get(23)?,
         unverifiable: row.get(24)?,
         worktree_unknown: row.get(25)?,
+        unpublished_gone: row.get(26)?,
     })
 }
 
@@ -162,6 +167,7 @@ fn local_work(reading: &CopyReading) -> bool {
     reading.outcome == "read"
         && (some(reading.unpublished_on_head)
             || some(reading.unpublished_elsewhere)
+            || some(reading.unpublished_gone)
             || some(reading.stashes)
             || some(reading.changed)
             || some(reading.untracked)
@@ -382,8 +388,9 @@ pub(crate) fn store(
     tx.execute(
         "INSERT INTO copy_readings (id, application_id, resource_id, reference_id, machine_id, path, source, reader, agent,
              observed_at, recorded_at, outcome, detail, branch, head, last_commit_at, unpublished_on_head,
-             unpublished_elsewhere, stashes, synced_at, remotes, operation, changed, untracked, unverifiable, worktree_unknown)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'read', ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
+             unpublished_elsewhere, stashes, synced_at, remotes, operation, changed, untracked, unverifiable, worktree_unknown,
+             unpublished_gone)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'read', ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)",
         params![
             id,
             application_id,
@@ -410,6 +417,7 @@ pub(crate) fn store(
             worktree.untracked,
             worktree.unverifiable,
             worktree.unknown,
+            refs.unpublished_gone,
         ],
     )
     .map_err(ApiError::database)?;

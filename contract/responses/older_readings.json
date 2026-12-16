@@ -28,7 +28,8 @@
       "changed": null,
       "untracked": null,
       "unverifiable": null,
-      "worktreeUnknown": "Reading the working tree took longer than 30 s, so DevHQ stopped it."
+      "worktreeUnknown": "Reading the working tree took longer than 30 s, so DevHQ stopped it.",
+      "unpublishedGone": 3
     },
     {
       "id": "reading-0",
@@ -55,7 +56,8 @@
       "changed": null,
       "untracked": null,
       "unverifiable": null,
-      "worktreeUnknown": null
+      "worktreeUnknown": null,
+      "unpublishedGone": 3
     }
   ],
   "more": true

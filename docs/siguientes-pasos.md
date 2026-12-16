@@ -16,10 +16,13 @@ en las caminatas) queda en la historia de git de esta nota y en
 
 - **Revisado:** 2026-12-15
 - **En pausa:** no
-- **Versión:** 0.2.7 (esquema v16) en `main` y en el último instalador.
+- **Versión:** 0.2.8 (esquema v17) en este cambio; el último instalador es 0.2.7 (esquema v16).
 
 ### Qué cambió
 
+- 2026-12-15: 0.2.8 (este cambio): DevHQ lee la sección «Estado en corto» de la página de estado con
+  cada repositorio en GitHub (motivo `status_old` a los 14 días), cuenta aparte los commits de ramas
+  cuyo remoto se borró (`gone_branches`) y la puerta dice primero cuando sus lecturas son viejas.
 - 2026-12-07: [#40](https://github.com/jpgarcia04/DevHQ/pull/40), 0.2.7: la puerta responde en
   frases «¿cómo va este sistema?» y «¿en qué trabajé últimamente?».
 - 2026-12-02: [#39](https://github.com/jpgarcia04/DevHQ/pull/39), 0.2.6: qué tenía la rama principal
@@ -27,13 +30,14 @@ en las caminatas) queda en la historia de git de esta nota y en
 
 ### Te toca a JP
 
+- Cuando se fusione la 0.2.8: instalarla encima, abrir DevHQ y pulsar «Back up and upgrade» (v16 a
+  v17).
 - Lo de «Lo que solo se puede hacer en la laptop», abajo: Claude Code y Codex registrados de verdad
   con la ventana abierta.
 
 ### Espera a un agente
 
-- Nada. La decisión de la 0.2.8 está escrita en [estado-en-corto.md](estado-en-corto.md) y espera
-  a la persona.
+- La corrida de Windows de la 0.2.8 (el lector de copias cambió: batería hostil en Windows).
 
 ### Bloqueado por
 
@@ -41,14 +45,13 @@ en las caminatas) queda en la historia de git de esta nota y en
 
 ### Decisiones abiertas
 
-- Aprobar la decisión de la 0.2.8 ([estado-en-corto.md](estado-en-corto.md)) y sus dos preguntas.
-- La próxima prioridad después de ella y la propuesta de abrir una referencia («Qué hacer, en
+- La próxima prioridad después de la 0.2.8 y la propuesta de abrir una referencia («Qué hacer, en
   orden», abajo).
 
 ### Siguiente paso
 
-Que la persona decida sobre [estado-en-corto.md](estado-en-corto.md); antes de construir, averiguar
-en la laptop por qué la ventana abierta no dejó lecturas nuevas.
+Fusionar la 0.2.8 cuando pasen sus comprobaciones, instalarla y repetir la prueba con una IA nueva
+para ver cuánto contesta ya DevHQ solo ([estado-en-corto.md](estado-en-corto.md)).
 
 _Formato común del ecosistema de JP: las mismas secciones, con los mismos títulos, en la página de
 estado de cada repositorio, para que una persona, un agente o DevHQ sepa en un minuto en qué va.
@@ -58,7 +61,7 @@ inventa._
 
 ## Dónde está `main`
 
-Versión 0.2.7, esquema v16. Desde octubre entraron, además de lo de entonces, la actualización
+Versión 0.2.8, esquema v17. Desde octubre entraron, además de lo de entonces, la actualización
 explícita de un inventario antiguo con su respaldo verificado, los datos de desarrollo separados
 de los de uso, los datos fuera de AppData
 ([#22](https://github.com/jpgarcia04/DevHQ/pull/22)), las instalaciones (v14,
@@ -77,7 +80,10 @@ dice qué tenía la rama que una copia o lo instalado no tenía (`main_ahead`,
 [leer-github.md](leer-github.md)); pide añadir `Contents` de solo lectura al token. En la 0.2.7, la puerta responde en frases también
 «¿cómo va este sistema?» (`brief` en `get_system`, que ya no pide el tipo) y «¿en qué trabajé
 últimamente?» (`activity` en `list_systems`), y cada ranking de `attention` (`needsAttention`); con
-`brief: true`, solo las frases. Lo que hace cada
+`brief: true`, solo las frases. En la 0.2.8 (v17), la lectura de GitHub trae la sección «Estado en
+corto» de la página de estado de cada sistema, los commits de ramas cuyo remoto se borró van aparte
+y la puerta dice primero cuando sus lecturas son viejas ([estado-en-corto.md](estado-en-corto.md)).
+Lo que hace cada
 cosa está en la especificación; el orden, en su «Evolución prevista».
 
 ## Qué hacer, en orden

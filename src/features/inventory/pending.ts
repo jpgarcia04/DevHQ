@@ -15,7 +15,11 @@ import { thisMachine } from './local-copies'
  * - A copy or an installed build that the default branch on GitHub had commits after is
  *   `main_ahead`: the native process compares them (`againstMain`), this only reads its state.
  * - A repository is on no workstation: it is never read or old wherever DevHQ runs. Its pull request
- *   is waiting when it had not changed for more than `waitingMs` at the reading, not now.
+ *   is waiting when it had not changed for more than `waitingMs` at the reading, not now, and its
+ *   system's status page is old (`status_old`) when its «Revisado» was more than `statusOldMs` before
+ *   the reading, or it has no such date, no section «Estado en corto» or could not be read.
+ * - Commits only on local branches whose remote branch was deleted (`gone_branches`) rank after
+ *   stashes: they were published once and are often merged by squash.
  * - Ties keep the order given: copies in the inventory's order, then installations, then
  *   repositories, each in theirs.
  * - Systems of archived applications are left out, as from Read all.
@@ -27,6 +31,9 @@ export const oldReadingMs = 3 * 24 * 60 * 60 * 1000
 /** A pull request unchanged for longer than this when its repository was read is waiting. */
 export const waitingMs = 7 * 24 * 60 * 60 * 1000
 
+/** A status page whose «Revisado» was this long before its repository was read is old: 14 days. */
+export const statusOldMs = 14 * 24 * 60 * 60 * 1000
+
 /** The conclusions of a run that did not pass. */
 export const failedConclusions = ['failure', 'timed_out', 'startup_failure']
 
@@ -37,10 +44,12 @@ export const pendingReasons = [
   'changes',
   'unpublished',
   'stashes',
+  'gone_branches',
   'pr_waiting',
   'version_differs',
   'not_installed',
   'main_ahead',
+  'status_old',
   'not_found',
   'never_read',
   'old_reading',
@@ -57,6 +66,8 @@ interface CopyFacts {
     observedAt: string
     unpublishedOnHead: number | null
     unpublishedElsewhere: number | null
+    /** Commits only on branches whose remote branch was deleted; absent before v17. */
+    unpublishedGone?: number | null
     stashes: number | null
     changed: number | null
     untracked: number | null
@@ -87,6 +98,8 @@ interface RepositoryFacts {
     observedAt: string
     workflows: { conclusion: string }[] | null
     pullRequests: { updatedAt: string }[] | null
+    /** The system's status page, when one was read with the repository. */
+    statusPage?: { section: string | null; reviewedOn: string | null } | null
   } | null
 }
 
@@ -137,6 +150,7 @@ export function pendingWork(
         if (some(reading.unpublishedOnHead) || some(reading.unpublishedElsewhere))
           reasons.push('unpublished')
         if (some(reading.stashes)) reasons.push('stashes')
+        if (some(reading.unpublishedGone ?? null)) reasons.push('gone_branches')
         if (mainAhead(copy.againstMain)) reasons.push('main_ahead')
       } else reasons.push('not_found')
       if (old(reading.observedAt, here)) reasons.push('old_reading')
@@ -190,6 +204,14 @@ export function pendingWork(
           )
         )
           reasons.push('pr_waiting')
+        const page = reading.statusPage
+        if (
+          page &&
+          (page.section === null ||
+            page.reviewedOn === null ||
+            readAt - Date.parse(`${page.reviewedOn}T00:00:00Z`) > statusOldMs)
+        )
+          reasons.push('status_old')
       } else reasons.push('not_found')
       if (old(reading.observedAt, true)) reasons.push('old_reading')
     }

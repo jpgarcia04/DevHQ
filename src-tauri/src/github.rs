@@ -16,6 +16,11 @@
 //!    It needs the token to read the repository's Contents; when GitHub refuses only this (403, or
 //!    404), or the repository has no commits (409), the reading keeps the rest and says why.
 //!
+//! 5. Only when the system also declares a documentation reference to a Markdown page of the same
+//!    repository (its status page, `docs/estado-en-corto.md`): that page on the default branch,
+//!    through the contents API, of which DevHQ keeps only the section «Estado en corto», at most
+//!    `MAX_SECTION` bytes, as quoted text. A refusal (403, 404) keeps the rest and says why.
+//!
 //! Every answer is untrusted data: its size is capped while it arrives, its shape is checked field
 //! by field and any element DevHQ cannot accept refuses the whole answer, never part of it. A title
 //! or a workflow's name is kept as plain text, and every address must lead into the repository read.
@@ -88,6 +93,134 @@ pub(crate) fn repository(url: &str) -> Option<(String, String)> {
     (owner_ok && name_ok).then(|| (owner.to_owned(), name.to_owned()))
 }
 
+/// The heading of the section DevHQ keeps of a status page: the common format of the person's
+/// repositories (`docs/estado-en-corto.md`).
+pub(crate) const STATUS_HEADING: &str = "## Estado en corto";
+/// The most of that section DevHQ keeps, in bytes; a longer one is cut and says so.
+pub(crate) const MAX_SECTION: usize = 8 * 1024;
+/// The largest status page DevHQ asks GitHub to decode: the contents API answers up to 1 MiB.
+const MAX_PAGE: usize = 1024 * 1024;
+const MAX_PATH: usize = 512;
+
+/// What a reading found of a system's status page: the page's path in the repository, and the
+/// section «Estado en corto» as quoted text, or why there is none.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StatusPage {
+    pub path: String,
+    /// The section, without its heading, as plain text; None when the page could not be read or
+    /// has no such section, and then `detail` says why.
+    pub section: Option<String>,
+    pub detail: Option<String>,
+}
+
+/// The path of a Markdown page in the repository `owner/name` that a documentation reference
+/// names as `https://github.com/<owner>/<name>/blob/<branch>/<path>.md` (owner and name in any
+/// case); None for any other address, which DevHQ does not read. The branch in the address is not
+/// used: DevHQ reads the page on the default branch GitHub declares. Each segment of the path is
+/// letters, digits, `-`, `_` or `.`, never `.` or `..`, so it can only name a file of that
+/// repository.
+pub(crate) fn status_path(url: &str, owner: &str, name: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://github.com/")?;
+    let mut parts = rest.splitn(5, '/');
+    let (page_owner, page_name, blob, branch, path) = (
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+    );
+    let same = page_owner.eq_ignore_ascii_case(owner) && page_name.eq_ignore_ascii_case(name);
+    let segments_ok = path.split('/').all(|segment| {
+        !segment.is_empty()
+            && segment != "."
+            && segment != ".."
+            && segment
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+    });
+    let markdown = path.len() > 3 && path[path.len() - 3..].eq_ignore_ascii_case(".md");
+    (same
+        && blob == "blob"
+        && !branch.is_empty()
+        && path.len() <= MAX_PATH
+        && segments_ok
+        && markdown)
+        .then(|| path.to_owned())
+}
+
+/// The section «Estado en corto» of a Markdown page: the lines after its heading up to the next
+/// heading of the same or a higher level, without blank lines at either end, as plain text (control
+/// characters but line breaks become spaces), cut at `MAX_SECTION` bytes with a last line that says
+/// so. None when the page has no such heading.
+pub(crate) fn status_section(page: &str) -> Option<String> {
+    let mut lines = page.lines();
+    lines.find(|line| line.trim_end() == STATUS_HEADING)?;
+    let mut kept: Vec<String> = Vec::new();
+    for line in lines {
+        if line.starts_with("# ") || line.starts_with("## ") {
+            break;
+        }
+        let clean: String = line
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect();
+        kept.push(clean.trim_end().to_owned());
+    }
+    while kept.last().is_some_and(String::is_empty) {
+        kept.pop();
+    }
+    let first = kept
+        .iter()
+        .position(|line| !line.is_empty())
+        .unwrap_or(kept.len());
+    let mut section = kept[first..].join("\n");
+    if section.len() > MAX_SECTION {
+        let mut cut = MAX_SECTION - 40;
+        while !section.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        section.truncate(cut);
+        section.push_str("\n[DevHQ cut the section here.]");
+    }
+    Some(section)
+}
+
+/// Standard base64, as the contents API sends a file, with the line breaks it puts in; None for
+/// anything else.
+fn base64(text: &str) -> Option<Vec<u8>> {
+    let mut bits: u32 = 0;
+    let mut count = 0;
+    let mut out = Vec::with_capacity(text.len() * 3 / 4);
+    let mut padding = 0;
+    for byte in text.bytes() {
+        let value = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' => {
+                padding += 1;
+                continue;
+            }
+            b'\n' | b'\r' => continue,
+            _ => return None,
+        };
+        if padding > 0 {
+            return None;
+        }
+        bits = (bits << 6) | u32::from(value);
+        count += 6;
+        if count >= 8 {
+            count -= 8;
+            out.push((bits >> count) as u8);
+            bits &= (1 << count) - 1;
+        }
+    }
+    (padding <= 2).then_some(out)
+}
+
 /// The newest run that concluded something of one workflow on the default branch.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -152,6 +285,8 @@ pub struct Facts {
     pub commits_more: bool,
     /// Why a reading that read the rest holds no commits.
     pub commits_detail: Option<String>,
+    /// The system's status page, when DevHQ was asked to read one and read the rest.
+    pub status_page: Option<StatusPage>,
 }
 
 impl Facts {
@@ -167,6 +302,7 @@ impl Facts {
             commits: None,
             commits_more: false,
             commits_detail: None,
+            status_page: None,
         }
     }
 }
@@ -533,7 +669,80 @@ async fn branch_commits(
     }
 }
 
-async fn read_all(fetch: &impl Fetch, owner: &str, name: &str) -> Result<Facts, Stop> {
+/// The section «Estado en corto» of the status page at `path` on `branch`, or why there is none:
+/// a refusal of the page (403, 404) or a page DevHQ will not decode is said, not a failure of the
+/// reading.
+async fn status_page(
+    fetch: &impl Fetch,
+    base: &str,
+    branch: &str,
+    path: &str,
+) -> Result<StatusPage, Stop> {
+    let encoded_path: Vec<String> = path.split('/').map(encoded).collect();
+    let request = format!(
+        "{base}/contents/{}?ref={}",
+        encoded_path.join("/"),
+        encoded(branch)
+    );
+    let page = |section: Option<String>, detail: Option<String>| StatusPage {
+        path: path.to_owned(),
+        section,
+        detail: detail.map(|detail| plain_text(&detail, 1000)),
+    };
+    let answer = match ask_or(fetch, &request, "the status page", &[403, 404]).await {
+        Ok(answer) => answer,
+        Err(Stop::Apart(404)) => {
+            return Ok(page(
+                None,
+                Some(format!("GitHub answered that {path} does not exist on {branch} (404).")),
+            ))
+        }
+        Err(Stop::Apart(status)) => {
+            return Ok(page(
+                None,
+                Some(format!(
+                    "GitHub refused the status page to the token ({status}): give it read access to this repository's Contents."
+                )),
+            ))
+        }
+        Err(stop) => return Err(stop),
+    };
+    let fits = answer.get("type").and_then(Value::as_str) == Some("file")
+        && answer.get("path").and_then(Value::as_str) == Some(path)
+        && answer.get("encoding").and_then(Value::as_str) == Some("base64")
+        && answer
+            .get("size")
+            .and_then(Value::as_u64)
+            .is_some_and(|size| size <= MAX_PAGE as u64);
+    let text = fits
+        .then(|| answer.get("content").and_then(Value::as_str))
+        .flatten()
+        .and_then(base64)
+        .filter(|bytes| bytes.len() <= MAX_PAGE)
+        .and_then(|bytes| String::from_utf8(bytes).ok());
+    let Some(text) = text else {
+        return Ok(page(
+            None,
+            Some(format!(
+                "GitHub's answer for {path} is not a Markdown file DevHQ reads."
+            )),
+        ));
+    };
+    Ok(match status_section(&text) {
+        Some(section) => page(Some(section), None),
+        None => page(
+            None,
+            Some(format!("{path} has no section «Estado en corto».")),
+        ),
+    })
+}
+
+async fn read_all(
+    fetch: &impl Fetch,
+    owner: &str,
+    name: &str,
+    status: Option<&str>,
+) -> Result<Facts, Stop> {
     let base = format!("/repos/{owner}/{name}");
     let repository = ask(fetch, &base, "the repository").await?;
     let branch = default_branch(&repository, owner, name)?;
@@ -560,6 +769,10 @@ async fn read_all(fetch: &impl Fetch, owner: &str, name: &str) -> Result<Facts, 
         Ok(commits) => (Some(commits), None),
         Err(why) => (None, Some(plain_text(&why, 1000))),
     };
+    let status_page = match status {
+        Some(path) => Some(status_page(fetch, &base, &branch, path).await?),
+        None => None,
+    };
     Ok(Facts {
         outcome: "read",
         detail: None,
@@ -574,13 +787,26 @@ async fn read_all(fetch: &impl Fetch, owner: &str, name: &str) -> Result<Facts, 
             .is_some_and(|commits| commits.len() == MAX_ITEMS),
         commits,
         commits_detail,
+        status_page,
     })
 }
 
-/// Reads what GitHub says of `owner/name` within `DEADLINE`, never failing: what kept DevHQ from
-/// reading it is the reading's outcome.
+/// Reads what GitHub says of `owner/name` within `DEADLINE`, never failing (tests; DevHQ reads with
+/// `read_with_status`).
+#[cfg(test)]
 pub async fn read(fetch: &impl Fetch, owner: &str, name: &str) -> Facts {
-    match tokio::time::timeout(DEADLINE, read_all(fetch, owner, name)).await {
+    read_with_status(fetch, owner, name, None).await
+}
+
+/// Reads what GitHub says of `owner/name`, and the status page at `status` (see `status_path`),
+/// within `DEADLINE`, never failing: what kept DevHQ from reading it is the reading's outcome.
+pub async fn read_with_status(
+    fetch: &impl Fetch,
+    owner: &str,
+    name: &str,
+    status: Option<&str>,
+) -> Facts {
+    match tokio::time::timeout(DEADLINE, read_all(fetch, owner, name, status)).await {
         Ok(Ok(facts)) => facts,
         Ok(Err(stop)) => stop.facts(),
         Err(_) => Facts::not_read(

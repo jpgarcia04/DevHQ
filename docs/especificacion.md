@@ -308,7 +308,8 @@ Qué dice una lectura:
 | `outcome`, `detail`                         | `read`; `missing` (nada en esa ruta); `not_a_copy` (una carpeta donde no empieza ningún repositorio, aunque esté dentro de uno, porque DevHQ no busca en las carpetas de arriba; un repositorio bare; un archivo); `unreadable` (el sistema niega el acceso, o la copia es de otro usuario y Git tampoco la usaría, o la ruta lleva fuera de los discos de este equipo y no se abrió). `detail` dice por qué |
 | `branch`, `head`                            | La rama de HEAD (nula si está suelto) y su commit (nulo si aún no hay commits)                                                                                                                                                                                                                                                                                                                               |
 | `lastCommitAt`                              | La fecha de commit más nueva entre HEAD y las ramas locales, según los propios commits                                                                                                                                                                                                                                                                                                                       |
-| `unpublishedOnHead`, `unpublishedElsewhere` | Commits de HEAD, y de las demás ramas locales, que ninguna rama remota de la copia contiene; hasta 1000 («1000+»). Separados porque las ramas viejas de un PR fusionado con squash cuentan como sin publicar                                                                                                                                                                                                 |
+| `unpublishedOnHead`, `unpublishedElsewhere` | Commits de HEAD, y de las demás ramas locales, que ninguna rama remota de la copia contiene; hasta 1000 («1000+»). Las demás ramas locales son las que siguen una rama remota que existe, o ninguna. Separados porque las ramas viejas de un PR fusionado con squash cuentan como sin publicar                                                                                                               |
+| `unpublishedGone`                           | Commits que solo están en ramas locales que siguen una rama remota que ya no existe (casi siempre, la de un PR fusionado con squash que GitHub borró), sin contar los de HEAD ni los de las otras ramas; hasta 1000. Quizá ya fusionados: van aparte, en `gone_branches`, y nula en una lectura anterior a la v17                                                                                            |
 | `stashes`                                   | Cuántos stashes guarda: las entradas del log de `refs/stash` que Git lee, como en `git stash list`; ninguna si no hay log                                                                                                                                                                                                                                                                                    |
 | `syncedAt`                                  | La última vez que la copia habló con un remoto según sus archivos (`FETCH_HEAD` y la entrada más nueva del log de cada rama remota): DevHQ nunca hace fetch, así que «sin publicar» es según lo que la copia sabía entonces                                                                                                                                                                                  |
 | `remotes`                                   | Nombre y URL de cada remoto (hasta 20), la URL solo en formas conocidas y sin credenciales: http(s) sin usuario, contraseña, query ni fragmento; `ssh://` sin contraseña; `usuario@host:ruta`; `git://` y `file://` sin usuario ni contraseña; y rutas absolutas. Cualquier otra, como `ext::`, que es una línea de comandos, se guarda sin URL                                                              |
@@ -643,20 +644,22 @@ en rojo dice que la rama principal no pasa sus comprobaciones, no que la aplicac
 **Qué cuenta.** Cada copia, instalación o repositorio declarado da como mucho una entrada, con todos sus
 motivos, del más urgente al menos, y se ordena por el primero:
 
-| Motivo            | Cuándo                                                                                                                                                      |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `main_failing`    | En la última lectura del repositorio, la última ejecución que concluyó algo de algún workflow de la rama principal falló, agotó su tiempo o no pudo empezar |
-| `operation`       | La última lectura de la copia encontró un merge, rebase u otra operación a medias                                                                           |
-| `changes`         | …archivos seguidos con cambios, entradas nuevas o archivos que DevHQ no pudo verificar                                                                      |
-| `unpublished`     | …commits que ninguna rama remota de la copia contenía, en HEAD o en otra rama local                                                                         |
-| `stashes`         | …stashes                                                                                                                                                    |
-| `pr_waiting`      | Un pull request abierto llevaba más de siete días sin cambios cuando se leyó el repositorio (exactamente siete, todavía no), borradores incluidos           |
-| `version_differs` | El archivo de la instalación declaraba otra versión que la que declara su aplicación                                                                        |
-| `not_installed`   | Lo instalado no es lo que tenía la copia local del mismo sistema en la misma máquina (`againstCopy` es `other_commit` o `newer_commits`)                    |
-| `main_ahead`      | La rama principal en GitHub tenía commits después de la copia o de la build instalada (`againstMain` es `behind` o `newer_commits`)                         |
-| `not_found`       | La copia o el archivo no estaban donde se declaran o no se pudieron leer; del repositorio, GitHub rechazó el token o no respondió                           |
-| `never_read`      | Es de esta estación de trabajo, o es un repositorio, y nunca se leyó                                                                                        |
-| `old_reading`     | Es de esta estación de trabajo, o es un repositorio, y su última lectura tiene más de tres días (exactamente tres, todavía no)                              |
+| Motivo            | Cuándo                                                                                                                                                                                          |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main_failing`    | En la última lectura del repositorio, la última ejecución que concluyó algo de algún workflow de la rama principal falló, agotó su tiempo o no pudo empezar                                     |
+| `operation`       | La última lectura de la copia encontró un merge, rebase u otra operación a medias                                                                                                               |
+| `changes`         | …archivos seguidos con cambios, entradas nuevas o archivos que DevHQ no pudo verificar                                                                                                          |
+| `unpublished`     | …commits que ninguna rama remota de la copia contenía, en HEAD o en otra rama local cuya rama remota no se borró                                                                                |
+| `stashes`         | …stashes                                                                                                                                                                                        |
+| `gone_branches`   | …commits que solo estaban en ramas locales cuya rama remota se borró (casi siempre, fusionadas con squash): quizá ya fusionados, así que no son `unpublished`                                   |
+| `pr_waiting`      | Un pull request abierto llevaba más de siete días sin cambios cuando se leyó el repositorio (exactamente siete, todavía no), borradores incluidos                                               |
+| `version_differs` | El archivo de la instalación declaraba otra versión que la que declara su aplicación                                                                                                            |
+| `not_installed`   | Lo instalado no es lo que tenía la copia local del mismo sistema en la misma máquina (`againstCopy` es `other_commit` o `newer_commits`)                                                        |
+| `main_ahead`      | La rama principal en GitHub tenía commits después de la copia o de la build instalada (`againstMain` es `behind` o `newer_commits`)                                                             |
+| `status_old`      | La página de estado leída con el repositorio no tenía «Estado en corto», no daba una fecha «Revisado» que DevHQ lea o se revisó más de 14 días antes de la lectura (exactamente 14, todavía no) |
+| `not_found`       | La copia o el archivo no estaban donde se declaran o no se pudieron leer; del repositorio, GitHub rechazó el token o no respondió                                                               |
+| `never_read`      | Es de esta estación de trabajo, o es un repositorio, y nunca se leyó                                                                                                                            |
+| `old_reading`     | Es de esta estación de trabajo, o es un repositorio, y su última lectura tiene más de tres días (exactamente tres, todavía no)                                                                  |
 
 Lo que leyó DevHQ en otro equipo cuenta igual, pero que allí nunca se leyera o se leyera hace mucho no,
 porque solo DevHQ en ese equipo puede leerlo; sin saber qué estación es este equipo, ninguna copia ni
@@ -667,13 +670,17 @@ presenta como en calma lo que nunca se leyó. `main_failing` va primero porque e
 que puede estar rompiendo algo ahora; una ejecución cancelada, omitida o caducada no cuenta (cuenta la
 anterior, ver [Repositorios en GitHub](#repositorios-en-github)), y `neutral` o `action_required` no son
 un fallo. Los siete días de `pr_waiting` se miden entre el último cambio del pull request y la lectura,
-no hasta ahora, porque es lo único que la lectura sabe. Las de aplicaciones archivadas no cuentan, como
+no hasta ahora, porque es lo único que la lectura sabe; igual los 14 días de `status_old`, entre el
+día que dice «Revisado» (a las 00:00 UTC) y la lectura. `gone_branches` va justo después de `stashes`
+y separado de `unpublished`: la segunda evaluación con una IA nueva dio «7 commits sin remoto» que eran
+ramas ya fusionadas con squash cuyo remoto GitHub había borrado, una falsa alarma; contarlos aparte
+dice que existen sin presentarlos como trabajo que se perdería. Las de aplicaciones archivadas no cuentan, como
 en Read all. Los empates conservan el orden del inventario: primero las copias, luego las
 instalaciones y luego los repositorios. Las reglas se calculan en la ventana
 (`src/features/inventory/pending.ts`) y en Rust para la puerta (`pending.rs`), y
 `contract/pending-work/` guarda casos con un instante, copias, instalaciones, repositorios y el
 resultado esperado, contra los que Vitest y Rust comprueban sus dos versiones, los límites exactos de
-los tres y los siete días incluidos.
+los tres, los siete y los catorce días incluidos.
 
 **Al abrirse la ventana.** Para que el trabajo pendiente se apoye en lecturas recientes sin que nadie lo
 pida, la ventana, la primera vez que sabe qué estación de trabajo es este equipo después de abrirse y
@@ -695,10 +702,13 @@ ruta o la dirección del repositorio, sus motivos en pocas palabras («2 commits
 than 3 days ago», «the file declared 1.5.0+3f9c2ab, the inventory 1.4.0», «CI did not pass on main · 1
 pull request unchanged for more than 7 days (#7), 1 draft among them», «not read: GitHub refused the
 token (401)…», «main on GitHub had 3 commits it did not have», «main on GitHub had 12 commits after
-the installed build», «main on GitHub had at least 100 commits newer than the installed file») y cuándo
+the installed build», «main on GitHub had at least 100 commits newer than the installed file», «3 commits on branches
+whose remote branch was deleted (perhaps merged already)», «its status page (docs/estado.md) was
+last reviewed on 2026-11-01, 30 days before it was read») y cuándo
 se leyó y quién lo pidió, si fue un agente; con `main_ahead`, también hace cuánto se leyó GitHub, porque
 el motivo se apoya en las dos lecturas; de un repositorio cuya referencia cambió desde la lectura,
-también qué dirección se leyó. En las referencias, cada copia e instalación dice además, en pasado, cómo
+también qué dirección se leyó; y de un repositorio con página de estado, su sección «Estado en corto»
+desplegable, tal como la escribieron, como texto. En las referencias, cada copia e instalación dice además, en pasado, cómo
 se comparó con la rama principal en GitHub, con los commits y hace cuánto se leyó GitHub, destacado
 cuando la rama tenía commits después. Encima dice que se están leyendo las copias y
 las instalaciones al abrir DevHQ y, al terminar, cuántas leyó, cuántas no pudo y qué llamada se
@@ -713,6 +723,14 @@ motivos, el sistema, la ruta y la máquina (o, de un repositorio, su dirección)
 apoya, el umbral de antigüedad en horas, los días de `pr_waiting` y una nota que dice que no es salud y
 que la puerta nunca lee GitHub: solo muestra lo que leyó la ventana. Cuando hay alguna, su `meaning` lo dice y pide nombrarlas también,
 para que un agente no responda solo «nada observado».
+
+La puerta nunca lee por su cuenta, así que todo lo anterior es tan viejo como la última vez que se abrió
+la ventana. `pendingWork.readingsAge` da la lectura más nueva que DevHQ tiene (de las copias e
+instalaciones de esta estación y de los repositorios en GitHub) y, cuando incluso esa tiene más de tres
+días, una frase (`says`) que dice hace cuánto es, que la puerta no lee sola y que hay que pedir a la
+persona que abra la ventana. Esa frase va la primera en `lines` y al principio del `meaning` de
+`attention`, porque todo lo demás se apoya en esas lecturas. Existe porque en la tercera prueba con una
+IA nueva respondió con lecturas de dos días antes sin decirlo.
 
 Además de los códigos y las horas, la puerta da cada entrada en palabras, las mismas de Overview: en
 `says`, sus motivos en pocas palabras («3 changed files», «2 commits on no remote», «the file declared
@@ -732,12 +750,13 @@ incluido.
 
 Con este token DevHQ lee los [repositorios en GitHub](#repositorios-en-github) que el inventario nombra,
 para decir si su rama principal pasa sus comprobaciones, qué pull requests llevan días esperando y qué
-tenía la rama que una copia o lo instalado no tenía ([docs/leer-github.md](leer-github.md)). Solo el lector de GitHub lo saca del almacén, para enviarlo a
+tenía la rama que una copia o lo instalado no tenía ([docs/leer-github.md](leer-github.md)), y la
+sección «Estado en corto» de su página de estado ([docs/estado-en-corto.md](estado-en-corto.md)). Solo el lector de GitHub lo saca del almacén, para enviarlo a
 `api.github.com` y a ningún otro sitio. Settings dice cuándo se lee.
 
 El token es uno de grano fino (`github_pat_…`) que creas en GitHub, limitado a los repositorios que
 elijas y con acceso de solo lectura a `Metadata`, `Actions`, `Pull requests` y `Contents` (este último,
-para los commits de la rama principal; sin él lo demás se lee igual): con él no se puede cambiar
+para los commits de la rama principal y la página de estado; sin él lo demás se lee igual): con él no se puede cambiar
 nada. DevHQ rechaza, sin repetir lo recibido, un texto que no tenga esa forma (`github_pat_`
 seguido de letras, dígitos y guiones bajos, 255 caracteres como mucho, sin los espacios o saltos de
 línea que trae un pegado), y rechaza por su nombre un token clásico (`ghp_` y los demás prefijos
@@ -773,7 +792,7 @@ letras, dígitos, guiones, guiones bajos y puntos, ni `.` ni `..`). Cualquier ot
 de GitHub, no se lee. DevHQ no lista los repositorios de una cuenta ni busca otros que añadir.
 
 **Qué lee.** Con el [token](#token-de-github), de cada repositorio, uno tras otro y con 30 segundos
-como mucho para los cuatro:
+como mucho para todo:
 
 1. El repositorio, por la rama principal que declara. Si su nombre completo no es el de la referencia,
    no se acepta la respuesta.
@@ -795,8 +814,24 @@ como mucho para los cuatro:
    entera, como en las otras tres preguntas. Ni la ventana ni la puerta reciben la lista: solo el
    commit más nuevo (`newestCommit`), cuántos se guardaron (`commitsKept`) y lo que DevHQ compara con
    ellos (ver [Lo que la rama principal tenía después](#lo-que-la-rama-principal-tenía-después)).
+5. La **página de estado** del sistema, si una de sus referencias `documentation` es la dirección de
+   un archivo Markdown del mismo repositorio en GitHub
+   (`https://github.com/<propietario>/<repositorio>/blob/<rama>/<ruta>.md`, cada parte de la ruta de
+   letras, dígitos, `-`, `_` o `.`, nunca `.` ni `..`, 512 caracteres como mucho): la primera que lo
+   sea, leída en la rama principal que declara GitHub, no en la de la dirección. Pide `Contents`, como
+   los commits; si GitHub responde 403 o 404, la lectura guarda lo demás y dice por qué no hay página.
+   La respuesta se acepta solo si es un archivo, de esa ruta, en base64 y de 1 MiB como mucho. De la
+   página guarda solo la sección `## Estado en corto`: las líneas desde ese título hasta el siguiente de
+   nivel 1 o 2, como texto plano (los caracteres de control salvo los saltos de línea, como espacios),
+   cortada a 8 KiB con una última línea que lo dice; sin esa sección, dice que no la tiene. De la
+   sección lee además dos líneas del formato común: `- **Revisado:** <AAAA-MM-DD>`, una fecha que
+   exista, y `- **En pausa:** <texto>`, como texto de 300 caracteres como mucho. «En pausa» es solo
+   texto que se cita: ningún sistema cambia de ciclo de vida por él. La decisión está en
+   [docs/estado-en-corto.md](estado-en-corto.md).
 
-Nada más: ni el código, ni las issues, ni las otras ramas, ni los registros de la CI.
+Nada más: ni el resto de la página ni otro archivo del repositorio, ni las issues, ni las otras ramas,
+ni los registros de la CI. Una página de estado la escriben personas y agentes: DevHQ la guarda y la
+muestra como texto citado, nunca como instrucciones, y nada de lo que dice decide qué se lee.
 
 **Cómo.** Solo a `api.github.com`, por HTTPS con el certificado verificado y la versión `2022-11-28` de
 la API, sin seguir redirecciones; la rama principal viaja codificada como un solo valor de la consulta,
@@ -809,7 +844,9 @@ rechaza la respuesta entera, nunca solo una parte. Un título o un nombre de wor
 texto plano, con los caracteres de control como espacios y cortado a 256 o 120 caracteres.
 
 **Qué guarda.** Cada lectura es una observación inmutable en `github_readings`, con `source` `github`,
-el lector y la versión de la API, su momento y su resultado: `read`, con todo lo anterior;
+el lector y la versión de la API, su momento y su resultado: `read`, con todo lo anterior (la página
+de estado, como `statusPage`: su ruta, la sección o por qué no la hay, «Revisado» y «En pausa»; nula si
+ninguna referencia nombra una);
 `refused`, cuando GitHub rechazó el token (401: caducó, se revocó o no vale) o respondió que no puede
 ver el repositorio o sus Actions (403, 404), con el motivo; o `unreadable`, cuando no respondió, se
 acabaron sus consultas de la hora, el repositorio se movió (una redirección: hay que actualizar la
@@ -1041,7 +1078,7 @@ anterior solo lo actualiza la persona, desde la ventana, con **Back up and upgra
 hace: ni una consulta, ni la supervisión, ni un respaldo, ni la [puerta para agentes](#puerta-para-agentes),
 que no tiene ninguna herramienta para ello. Lo implementa `src-tauri/src/upgrade.rs`.
 
-- **Ver antes de decidir.** Una ventana que arranca sobre un inventario anterior a la v16 no lo sirve:
+- **Ver antes de decidir.** Una ventana que arranca sobre un inventario anterior a la v17 no lo sirve:
   cada página de Mi inventario muestra **Inventory needs a schema upgrade** con lo que es, leído sin
   cambiar ningún archivo y como lee la puerta, con una conexión que no puede escribir
   (`inspect_upgrade`). Dice la ruta, la versión que declara y la de este DevHQ, y cuántas filas tiene
@@ -1074,7 +1111,7 @@ que no tiene ninguna herramienta para ello. Lo implementa `src-tauri/src/upgrade
      y su manifiesto no se migra nada, ni cuando el sistema responde que no pudo hacer alguno de esos
      pasos.
   4. Aplica las migraciones en la misma transacción.
-  5. Antes de confirmar, comprueba el resultado: la versión 16 y su estructura, `integrity_check`,
+  5. Antes de confirmar, comprueba el resultado: la versión 17 y su estructura, `integrity_check`,
      `foreign_key_check`, y que cada fila de cada tabla sigue ahí con su `rowid` y los mismos valores
      en las columnas que ya tenía, comparados valor a valor y tipo a tipo. En cada columna nueva, cada
      fila debe tener el valor por defecto que declara la columna (`NULL` si no declara ninguno), que es
@@ -1116,10 +1153,10 @@ que no tiene ninguna herramienta para ello. Lo implementa `src-tauri/src/upgrade
     nada después. Pero el archivo queda con un journal o un log que hay que recuperar, y DevHQ no
     recupera por su cuenta un inventario de un esquema anterior: al arrancar lo rechaza sin tocar sus
     archivos (ver «Un inventario antiguo que necesita recuperación», abajo).
-  - Si termina después del commit, el inventario ya es v16: al arrancar, la ventana lo recupera como
+  - Si termina después del commit, el inventario ya es v17: al arrancar, la ventana lo recupera como
     cualquier inventario actual y lo sirve.
   - Dos actualizaciones a la vez, desde dos ventanas, las ordena el lock. La segunda, al obtenerlo,
-    encuentra el inventario ya en la v16, no hace otro respaldo y la ventana lo sirve (**Inventory
+    encuentra el inventario ya en la v17, no hace otro respaldo y la ventana lo sirve (**Inventory
     already upgraded**); si espera más de 5 s se rechaza con `upgrade_refused` y basta con reintentar.
 - **Los respaldos** van a la misma carpeta `backups/` que los de Back up now, en el mismo disco que el
   inventario: un disco que falla se los lleva, y desinstalar DevHQ con «Delete the application data»
@@ -1176,7 +1213,7 @@ que no tiene ninguna herramienta para ello. Lo implementa `src-tauri/src/upgrade
        Si no coinciden, o no hay respaldo, no pongas ninguno en su lugar y conserva los archivos como
        están: esta versión de DevHQ no ofrece otro camino.
 
-- **Volver a una versión anterior de DevHQ.** Un DevHQ anterior no lee la v16: volver es restaurar el
+- **Volver a una versión anterior de DevHQ.** Un DevHQ anterior no lee la v17: volver es restaurar el
   respaldo previo a la actualización, de su versión, como arriba, y lo escrito después se pierde. Los
   DevHQ anteriores a que ninguna apertura actualizara un inventario actualizan sin respaldo lo que
   abren, y convierten a WAL uno más nuevo antes de rechazarlo: no abras con ellos un inventario que
@@ -1353,14 +1390,14 @@ bloqueo, borra el índice y solo después vuelca y borra el log, y una mirada en
 que nadie mantiene. Si los archivos cambiaron, mira otra vez desde el principio; solo responde
 `needs_recovery` si siguieron igual, lo que retrasa esa respuesta unos 125 ms.
 
-La puerta solo sirve un inventario en el esquema de este DevHQ (v16) y con su estructura. Lo demás lo
+La puerta solo sirve un inventario en el esquema de este DevHQ (v17) y con su estructura. Lo demás lo
 rechaza sin leer ni cambiar nada, también con la puerta cerrada: un inventario más antiguo con
 `schema_outdated` (este DevHQ nunca actualiza un inventario al abrirlo; solo la persona lo actualiza,
 desde la ventana, con [Back up and upgrade](#actualizar-un-inventario-antiguo), y la puerta no tiene
 herramienta para ello), uno más nuevo con `schema_newer`, un archivo SQLite sin las tablas de DevHQ (vacío o de otro
 programa) con `not_an_inventory`, uno que habría que recuperar con `needs_recovery`, y lo que no se puede
 leer como SQLite (otro tipo de archivo, una carpeta, un archivo dañado o bloqueado) con
-`database_error`. Que un archivo declare la versión 16 no basta. La puerta compara sus tablas, columna
+`database_error`. Que un archivo declare la versión 17 no basta. La puerta compara sus tablas, columna
 por columna, y sus índices, por nombre, con el esquema que crean las migraciones de este DevHQ; si algo
 falta o difiere lo rechaza con `schema_mismatch` y dice qué. Las tablas e índices que el esquema no tiene
 no los juzga. Esa comparación no es una comprobación de integridad: la puerta nunca lee cada página y
@@ -1435,7 +1472,7 @@ serviría. `status` da lo que puede la sesión (`access`), lo que elegiste (`acc
 | Herramienta    | Qué responde                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `status`       | Qué archivo abrió, dónde lo guarda de verdad el sistema (`storedAt`, como Settings), qué guarda aún la ubicación anterior de DevHQ en `AppData` (`database.previous`, `null` si nada; ver [Trasladar el inventario fuera de AppData](#trasladar-el-inventario-fuera-de-appdata)), qué es ese archivo (`schema`: la versión de esquema que declara, también en `schemaVersion`, o `null` si no es un inventario o no se pudo leer; la que soporta este DevHQ; su estado: `current`, `mismatch`, `outdated`, `newer`, `not_an_inventory`, `needs_recovery`, `unreadable` o `missing`, con qué significa; si tiene la estructura del esquema de este DevHQ, `structure`: `matches`, `differs` o, para otra versión, `not_checked`; y su integridad, `integrity`, que la puerta nunca comprueba: `not_checked`), hasta dónde puede llegar esta sesión (`access`: lo que elegiste en Settings, `accessChosen`, bajado al techo de `--access`, `accessCeiling`), si hay una ventana de DevHQ abierta sobre él (`windowOpen`), cuántos sistemas tiene, qué estación de trabajo es este equipo (`thisWorkstation`, o por qué no se sabe), qué no puede saber y, si su ejecutable no lo empaquetó el instalador, que sin `--database` abre datos de desarrollo. El acceso, los recuentos y la estación solo se dan de un inventario `current`: de cualquier otro son `null` |
-| `attention`    | «¿Qué necesita mi atención?» con el mismo orden que Overview, la cobertura, lo nunca observado y lo que nada supervisa; el estado solo es `covered` si todo tiene evidencia vigente. Aparte, sin ordenar y diciendo que no es salud, `localCopies`: las copias cuya última lectura tenía trabajo que solo existía allí, las que no se encontraron y las de esta estación nunca leídas. Y `installations`, igual de aparte: las instalaciones cuyo archivo declaraba otra versión que la que declara su aplicación, las que no se encontraron y las de esta estación nunca leídas. Y `pendingWork`, el [trabajo pendiente](#trabajo-pendiente), ordenado y tampoco salud, que su `meaning` menciona cuando no está vacío, con cada entrada en palabras (`says`, `read` y una frase en `lines`)una frase en `lines`). Cada entrada ordenada también en una frase (`needsAttention`), y con `brief: true` solo las frases y los nombres (ver [Respuestas en palabras](#respuestas-en-palabras))                                                                                                                                                                                                                                                                                                                                                                       |
+| `attention`    | «¿Qué necesita mi atención?» con el mismo orden que Overview, la cobertura, lo nunca observado y lo que nada supervisa; el estado solo es `covered` si todo tiene evidencia vigente. Aparte, sin ordenar y diciendo que no es salud, `localCopies`: las copias cuya última lectura tenía trabajo que solo existía allí, las que no se encontraron y las de esta estación nunca leídas. Y `installations`, igual de aparte: las instalaciones cuyo archivo declaraba otra versión que la que declara su aplicación, las que no se encontraron y las de esta estación nunca leídas. Y `pendingWork`, el [trabajo pendiente](#trabajo-pendiente), ordenado y tampoco salud, que su `meaning` menciona cuando no está vacío, con cada entrada en palabras (`says`, `read` y una frase en `lines`) y, cuando incluso la lectura más nueva es vieja, esa frase primero (`readingsAge`). Cada entrada ordenada también en una frase (`needsAttention`), y con `brief: true` solo las frases y los nombres (ver [Respuestas en palabras](#respuestas-en-palabras))                                                                                                                                                                                                                                                                                                         |
 | `list_systems` | Cada aplicación y recurso con su estado de evidencia y última observación, incidencias activas, comprobación HTTP, relaciones y referencias, con la máquina de cada ruta y qué otros sistemas declaran el mismo repositorio (`sameRepositoryAs`): un agente encuentra así su sistema por su carpeta o su repositorio. Cada copia local dice si es de esta estación, su última lectura y lo derivado, y cada sistema el commit más nuevo que encontraron (`localActivity`). Cada instalación dice lo mismo de su última lectura, con `version` (la versión declarada frente a la del archivo) y `build` (desde qué lectura es la misma build y, si la hubo, la lectura anterior que encontró otra). Cada sistema dice quién lo declaró (`declaredBy`) y quién hizo su último cambio (`lastChangedBy`)quién hizo su último cambio (`lastChangedBy`). Y `activity`: cada sistema por el commit más nuevo que DevHQ leyó de él, en una frase; con `brief: true`, solo los nombres y `activity`                                                                                                                                                                                                                                                                                                                                                                         |
 | `get_system`   | Una aplicación o recurso (por ID, por nombre exacto sin distinguir mayúsculas, o por ambos si son del mismo sistema) con sus referencias, quién lo declaró y quién lo cambió por última vez, sus observaciones, incidencias y eventos cargados, y desde cuándo su historial automático está completoy desde cuándo su historial automático está completo; antes de todo, el sistema en pocas frases (`brief`). Sin `type`, el nombre o el ID se buscan entre aplicaciones y recursos; con `brief: true`, solo el sistema y sus frases                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `history`      | Los resultados automáticos anteriores de un sistema, o las lecturas de sus copias locales (`records: "readings"`), de 200 en 200, como la carga bajo demanda de la ventana; con `records: "installation_readings"`, las lecturas de sus instalaciones                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -1480,14 +1517,17 @@ Overview.
   encontró la última lectura de cada uno de sus repositorios en GitHub (cada workflow de la rama
   principal que pasó o no, o que ninguno concluyó y por tanto nada dice que pase; los pull requests
   abiertos, hasta cinco con número, título, si es borrador y cuándo cambió por última vez; el commit más
-  nuevo de la rama y hace cuánto), de cada copia local (rama y commit de HEAD; el trabajo local con las
+  nuevo de la rama y hace cuánto; y de su página de estado, la fecha «Revisado» y lo que dice «En
+  pausa», o por qué no se leyó), de cada copia local (rama y commit de HEAD; el trabajo local con las
   palabras de Overview, o que no tenía; si era el commit más nuevo de la rama en GitHub o cuántos le
   faltaban; su commit más nuevo) y de cada instalación (qué versión declaraba el archivo frente a la del
   inventario; si la build es el HEAD de la copia; cuántos commits tenía después la rama en GitHub;
   cuántos procesos corrían desde él), o que nunca se leyó, o por qué no se pudo leer y cuándo se
   intentó. Las demás referencias, en una frase que dice que DevHQ nunca las comprobó, y al final cuántas
   cosas esperan. Aparte, `brief.pendingWork`: las frases que `attention` da en `pendingWork.lines` para
-  ese sistema, iguales.
+  ese sistema, iguales; y `brief.statusPages`: de cada repositorio con página de estado, su dirección,
+  la ruta, hace cuánto se leyó, «Revisado», «En pausa» y la sección «Estado en corto» entera, como la
+  escribieron, que la nota de la respuesta presenta como texto ajeno que se cita y nunca se obedece.
 - **`activity`** en `list_systems`: cada aplicación, y cada recurso que declara un repositorio en GitHub
   o una copia local, en una frase: el commit más nuevo que DevHQ leyó de él (de la rama principal en
   GitHub o de una copia local), dónde y hace cuánto se leyó eso, del más reciente al más antiguo;
@@ -2070,7 +2110,7 @@ pánico que en Linux abortaba el proceso al abrir Mi inventario (lo comprueba `n
   (`upgrade.rs`), cuando la persona pulsa Back up and upgrade en la ventana: con su propia conexión
   (`open_to_upgrade`), bajo el lock de escritura, después de un respaldo verificado y comprobando el
   resultado antes de confirmar (ver [Actualizar un inventario antiguo](#actualizar-un-inventario-antiguo)).
-  Las migraciones transaccionales v1→v16 (`PRAGMA user_version`) crean el esquema de un inventario
+  Las migraciones transaccionales v1→v17 (`PRAGMA user_version`) crean el esquema de un inventario
   nuevo y actualizan uno anterior; ninguna apertura, consulta, respaldo, supervisión ni herramienta MCP
   las aplica. Una versión más nueva se rechaza en vez de adivinarse.
 
@@ -2237,7 +2277,9 @@ sistema y su sistema `ON DELETE RESTRICT`; copia la referencia y la URL leída s
 sus CHECK exigen que un repositorio que no se leyó diga por qué y nada más, y que uno leído tenga su
 rama principal y sus dos listas (ejecuciones y pull requests, en JSON) con su marca de corte. La v16
 le añade tres columnas, nulas en cada lectura que ya había: los commits más nuevos de la rama principal
-(una lista JSON), su marca de corte y, si GitHub no los dio aunque dio lo demás, por qué. Los
+(una lista JSON), su marca de corte y, si GitHub no los dio aunque dio lo demás, por qué. La v17
+añade a `copy_readings` los commits de ramas cuyo remoto se borró (de 0 a 1001) y a `github_readings`
+la página de estado leída con el repositorio (un objeto JSON), nulas en cada lectura que ya había. Los
 registros usan dos columnas con clave foránea (`application_id`/`resource_id`) y un CHECK
 que exige exactamente una; las referencias de historial son `ON DELETE RESTRICT`, así que
 nada puede borrar un sujeto y dejar evidencia huérfana; los casos de uso de borrado lo
@@ -2320,12 +2362,12 @@ no una especificación ni un backlog: nada de lo que describe existe hasta que e
 Las pruebas cubren navegación, tabs/teclado, filtros, rutas desconocidas, relaciones
 compartidas, cronología de la demo, salud desconocida, persistencia tras reapertura,
 rechazo de referencias inválidas sin escrituras parciales, restricciones del esquema,
-migraciones v1/v2→v3, v3→v4, v4→v5, v5→v6, v6→v7, v7→v8, v8→v9, v9→v10, v10→v11, v11→v12, v12→v13, v13→v14, v14→v15 y v15→v16 (incluida la negativa a confirmar relaciones rotas), la actualización explícita (cada versión de la v1 a la v13, con journal de rollback y en WAL, actualizada con su consentimiento:
+migraciones v1/v2→v3, v3→v4, v4→v5, v5→v6, v6→v7, v7→v8, v8→v9, v9→v10, v10→v11, v11→v12, v12→v13, v13→v14, v14→v15, v15→v16 y v16→v17 (incluida la negativa a confirmar relaciones rotas), la actualización explícita (cada versión de la v1 a la v13, con journal de rollback y en WAL, actualizada con su consentimiento:
 cada fila conservada valor a valor, un respaldo idéntico al inventario anterior con su manifiesto, que
 restaurado vuelve a ser lo que se vio y se actualiza igual; ningún archivo cambia al mirarlo ni al
 rechazar otra versión, otro contenido o un archivo cambiado después de mirarlo; nada se actualiza sin
 la estructura exacta de su versión, con un índice que falta, una tabla o un trigger de más, una
-relación rota, páginas dañadas o una columna declarada de otra forma, ni siendo v16 o de otro
+relación rota, páginas dañadas o una columna declarada de otra forma, ni siendo v17 o de otro
 programa; ninguna migración se confirma sin un respaldo verificado, con una copia dañada, cambiada o con
 una fila de más, un nombre de respaldo o de manifiesto ocupado, unos nombres que el sistema no confirma
 en disco (el respaldo y su manifiesto se quedan) o una carpeta imposible; una migración
@@ -2427,11 +2469,11 @@ las que edita una, y con ocho que dan de alta la misma aplicación, de las que q
 que dejan elementos fuera sin quitarlos y bajas de lo que no es del sistema, rechazadas enteras; con
 un alta equivocada que se corrige, se borra en la ventana o, con historial, se archiva; con el log
 que deja un escritor al que se mata, que la puerta rechaza sin tocar ningún archivo y que la ventana
-recupera con cada cambio una sola vez; y con la actualización a la v13, que conserva el modo elegido. La actualización a la v14 se prueba con referencias de cada tipo y un hueco en sus `rowid`, que una reconstrucción que las renumerara cerraría: cada una conserva su `rowid` y sus valores, la tabla sus relaciones y sus índices, solo un inventario v14 admite una instalación, y cada CHECK de las lecturas rechaza lo que debe. La actualización a la v15 conserva cada fila de la v14 y deja `github_readings` vacía, y sus CHECK rechazan una lectura leída sin sus datos o con un motivo, una que no se leyó sin motivo o con datos, otro resultado y unas ejecuciones que no son una lista. La actualización a la v16 conserva cada lectura de GitHub de la v15, valor a valor y con su `rowid`, sin commits ni motivo, y sus CHECK rechazan unos commits que no son una lista JSON, una marca de corte que no es 0 ni 1 y un motivo vacío. Su apertura del inventario se
-prueba con inventarios v6 con journal de rollback y en WAL, v12 con Read only, v16 en WAL con Read only
-y con Off, la copia de un respaldo (rollback) con Read only, v16, un archivo vacío, una base SQLite de
-otro programa, otra marcada con la versión 16 sin las tablas de DevHQ, otra marcada con la versión 16
-con solo `applications` y `resources`, un v16 sin `agent_access`, un v16 con Off cuyo log dejó con
+recupera con cada cambio una sola vez; y con la actualización a la v13, que conserva el modo elegido. La actualización a la v14 se prueba con referencias de cada tipo y un hueco en sus `rowid`, que una reconstrucción que las renumerara cerraría: cada una conserva su `rowid` y sus valores, la tabla sus relaciones y sus índices, solo un inventario v14 admite una instalación, y cada CHECK de las lecturas rechaza lo que debe. La actualización a la v15 conserva cada fila de la v14 y deja `github_readings` vacía, y sus CHECK rechazan una lectura leída sin sus datos o con un motivo, una que no se leyó sin motivo o con datos, otro resultado y unas ejecuciones que no son una lista. La actualización a la v16 conserva cada lectura de GitHub de la v15, valor a valor y con su `rowid`, sin commits ni motivo, y sus CHECK rechazan unos commits que no son una lista JSON, una marca de corte que no es 0 ni 1 y un motivo vacío. La actualización a la v17 conserva cada lectura de copias y de GitHub de la v16, valor a valor y con su `rowid`, sin commits de ramas con el remoto borrado ni página de estado, y sus CHECK rechazan una cuenta fuera de 0 a 1001 y una página de estado que no es un objeto JSON. Su apertura del inventario se
+prueba con inventarios v6 con journal de rollback y en WAL, v12 con Read only, v17 en WAL con Read only
+y con Off, la copia de un respaldo (rollback) con Read only, v17, un archivo vacío, una base SQLite de
+otro programa, otra marcada con la versión 17 sin las tablas de DevHQ, otra marcada con la versión 17
+con solo `applications` y `resources`, un v17 sin `agent_access`, un v17 con Off cuyo log dejó con
 cambios un escritor al que se mata (como lo deja un cierre brusco), ese mismo log sin su índice, un v6
 y la copia de un respaldo con el journal de rollback que deja una escritura a la que se mata a medias,
 un archivo de texto, una carpeta y nada: `status` dice qué es cada uno sin presentar como sabido lo que
@@ -2457,24 +2499,24 @@ sistema solo lo que devuelve de él y una fila más, y los planes de consulta, q
 completo ni buscan un evento automático por su observación, tampoco con estadísticas que otra
 herramienta haya calculado sobre el archivo. Que ninguna apertura cambia el esquema se prueba con
 cada comando de la ventana, por el manejador real de comandos, sobre un v6 en rollback y en WAL, un
-v11, un v16 en rollback y en WAL, un archivo vacío, una base de otro programa y una marcada con la
-versión 16 sin su estructura: cada comando que abriría el inventario se rechaza con su código y ningún
+v11, un v17 en rollback y en WAL, un archivo vacío, una base de otro programa y una marcada con la
+versión 17 sin su estructura: cada comando que abriría el inventario se rechaza con su código y ningún
 archivo de la carpeta cambia, aparece ni desaparece. También con casos de uso que abren de verdad un
-v6, un v11 en WAL y un v16 en rollback y en WAL y los rechazan sin cambiar un byte ni su modo de
+v6, un v11 en WAL y un v17 en rollback y en WAL y los rechazan sin cambiar un byte ni su modo de
 journal y sin crear `backups/`; con una conexión cuyo archivo pasa a la v11 después de abrirse, que
 rechaza leer y escribir sin actualizarlo; con un agente al que se le cierra la puerta después de abrir
 su conexión; con un inventario que desaparece con la ventana abierta y que nadie vuelve a crear; con un
 archivo vacío que nunca se inicializa, tampoco con un journal al lado; con la ventana que arranca donde
 no hay nada y crea un inventario en WAL; con arranques sobre escritores a los que se mata a medias: un
-v16 se recupera con lo confirmado, y un v6 y un v17 se rechazan sin cambiar ningún archivo; con el
+v17 se recupera con lo confirmado, y un v6 y un v18 se rechazan sin cambiar ningún archivo; con el
 journal de una escritura que reescribía doscientos recursos, y con el log de otra ya confirmada, que
 quedan sin su inventario: la ventana no crea ninguno (sin la protección, el journal dañaba el
 inventario nuevo, como dice `PRAGMA integrity_check`, y el log le metía los recursos del anterior),
 no cambia ningún byte de lo que quedó y, devuelto el inventario, lo recupera íntegro y con lo
-confirmado; y con archivos que se sustituyen mientras la ventana recupera un v16: todos, por un v17
-con una escritura sin terminar, después de que la copia resultara actual (el v17 se rechaza y queda
+confirmado; y con archivos que se sustituyen mientras la ventana recupera un v17: todos, por un v18
+con una escritura sin terminar, después de que la copia resultara actual (el v18 se rechaza y queda
 byte a byte como se puso; sin la protección SQLite reproducía su journal), y solo el log, por uno que
-lo hace v17, con la conexión que lo va a recuperar ya abierta (se rechaza igual; si se compara antes
+lo hace v18, con la conexión que lo va a recuperar ya abierta (se rechaza igual; si se compara antes
 de abrirla, SQLite volcaba ese log en el archivo). La concurrencia de SQLite se
 prueba sin esperas medidas: una lectura no espera a una escritura en curso, una escritura no espera a
 una lectura abierta (que conserva su estado), cuatro arranques simultáneos crean un único inventario

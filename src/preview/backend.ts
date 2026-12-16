@@ -547,8 +547,8 @@ export function previewBackend(database: PreviewDatabase) {
       database: `${folder}\\inventory.sqlite3`,
       storedAt: null,
       state: 'current',
-      storedVersion: 16,
-      version: 16,
+      storedVersion: 17,
+      version: 17,
       message:
         "DevHQ serves this inventory: it is in this DevHQ's schema, with nothing to upgrade.",
       upgradable: false,

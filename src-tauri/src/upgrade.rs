@@ -1737,7 +1737,8 @@ line break', 'manual', 800, 800);",
         assert_eq!((upgraded.from, upgraded.to), (15, SCHEMA_VERSION));
         let after: Vec<String> = before
             .iter()
-            .map(|row| format!("{row} | Null | Null | Null"))
+            // v16's three columns, and v17's status page.
+            .map(|row| format!("{row} | Null | Null | Null | Null"))
             .collect();
         assert_eq!(dump(&readonly(&path), "github_readings"), after);
         let db = Connection::open(&path).unwrap();
@@ -1761,6 +1762,87 @@ line break', 'manual', 800, 800);",
             ("an empty reason", "NULL, NULL, ''"),
         ] {
             assert!(db.execute(&reading(id, commits), []).is_err(), "{id}");
+        }
+        drop(db);
+        remove(&path);
+    }
+
+    /// The upgrade to v17 adds `unpublished_gone` to `copy_readings` and `status_page` to
+    /// `github_readings`: every reading of v16 keeps its rowid and values and holds neither (DevHQ
+    /// did not tell them apart or read a status page then), and a new reading takes a count within
+    /// the limit and a page only as a JSON object.
+    #[test]
+    fn the_upgrade_to_v17_keeps_every_reading_and_adds_gone_branches_and_status_pages() {
+        let path = path();
+        let db = database_at(&path, 16);
+        db.execute_batch(
+            "INSERT INTO applications (id, name, lifecycle, description, version) VALUES ('notes', 'Atlas Notes', 'production', '', '1.4.0');
+             INSERT INTO resources (id, name, kind) VALUES ('desk', 'Desk', 'workstation');
+             INSERT INTO system_references (id, application_id, kind, target, label, machine_id)
+               VALUES ('notes-repo', 'notes', 'repository', 'https://github.com/ana-ruiz/atlas-notes', NULL, NULL),
+                      ('notes-copy', 'notes', 'local_copy', '/home/ana/atlas-notes', NULL, 'desk');
+             INSERT INTO copy_readings (id, application_id, reference_id, machine_id, path, source, reader,
+               observed_at, recorded_at, outcome, detail, unpublished_on_head, unpublished_elsewhere, stashes, remotes,
+               changed, untracked, unverifiable)
+             VALUES ('copy', 'notes', 'notes-copy', 'desk', '/home/ana/atlas-notes', 'read', 'libgit2 1.9.1',
+               1000, 1000, 'read', NULL, 0, 3, 0, '[]', 0, 0, 0);
+             INSERT INTO github_readings (id, application_id, reference_id, repository, source, reader,
+               observed_at, recorded_at, outcome, detail, default_branch, workflows, workflows_more,
+               pull_requests, pull_requests_more, commits, commits_more, commits_detail)
+             VALUES ('repo', 'notes', 'notes-repo', 'https://github.com/ana-ruiz/atlas-notes', 'github',
+               'GitHub REST 2022-11-28', 1000, 1000, 'read', NULL, 'main', '[]', 0, '[]', 0, '[]', 0, NULL);",
+        )
+        .unwrap();
+        drop(db);
+        let copies = dump(&readonly(&path), "copy_readings");
+        let repositories = dump(&readonly(&path), "github_readings");
+        let shown = fingerprint_of(&path);
+        let upgraded = upgrade_to(&path, 16, &shown).unwrap();
+        assert_eq!((upgraded.from, upgraded.to), (16, SCHEMA_VERSION));
+        let with_null = |rows: Vec<String>| -> Vec<String> {
+            rows.iter().map(|row| format!("{row} | Null")).collect()
+        };
+        assert_eq!(dump(&readonly(&path), "copy_readings"), with_null(copies));
+        assert_eq!(
+            dump(&readonly(&path), "github_readings"),
+            with_null(repositories)
+        );
+        let db = Connection::open(&path).unwrap();
+        let copy = |id: &str, gone: &str| {
+            format!(
+                "INSERT INTO copy_readings (id, application_id, reference_id, machine_id, path, source, reader,
+                   observed_at, recorded_at, outcome, detail, unpublished_on_head, unpublished_elsewhere, stashes, remotes,
+                   changed, untracked, unverifiable, unpublished_gone)
+                 VALUES ('{id}', 'notes', 'notes-copy', 'desk', '/home/ana/atlas-notes', 'read', 'libgit2 1.9.1',
+                   2000, 2000, 'read', NULL, 0, 1, 0, '[]', 0, 0, 0, {gone})"
+            )
+        };
+        let page = |id: &str, page: &str| {
+            format!(
+                "INSERT INTO github_readings (id, application_id, reference_id, repository, source, reader,
+                   observed_at, recorded_at, outcome, detail, default_branch, workflows, workflows_more,
+                   pull_requests, pull_requests_more, status_page)
+                 VALUES ('{id}', 'notes', 'notes-repo', 'https://github.com/ana-ruiz/atlas-notes', 'github',
+                   'GitHub REST 2022-11-28', 3000, 3000, 'read', NULL, 'main', '[]', 0, '[]', 0, {page})"
+            )
+        };
+        db.execute(&copy("gone", "2"), []).unwrap();
+        db.execute(&copy("gone at the limit", "1001"), []).unwrap();
+        db.execute(
+            &page(
+                "with a page",
+                r#"'{"path":"docs/estado.md","section":"x","detail":null}'"#,
+            ),
+            [],
+        )
+        .unwrap();
+        for statement in [
+            copy("gone below zero", "-1"),
+            copy("gone above the limit", "1002"),
+            page("a page that is a list", "'[]'"),
+            page("a page that is no JSON", "'{'"),
+        ] {
+            assert!(db.execute(&statement, []).is_err(), "{statement}");
         }
         drop(db);
         remove(&path);

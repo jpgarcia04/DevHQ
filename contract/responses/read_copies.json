@@ -28,7 +28,8 @@
       "changed": 3,
       "untracked": 1,
       "unverifiable": 0,
-      "worktreeUnknown": null
+      "worktreeUnknown": null,
+      "unpublishedGone": 3
     }
   ],
   "failures": [

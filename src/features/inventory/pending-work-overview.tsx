@@ -43,6 +43,16 @@ function RepositoryRow({ item }: { item: PendingItem }) {
           {repository?.movedSinceRead ? `, when the reference named ${reading.repository}` : ''}
         </p>
       )}
+      {reading?.statusPage?.section && (
+        <details className="text-[11px] text-muted-foreground">
+          <summary className="cursor-pointer">
+            Estado en corto, in {reading.statusPage.path}, as its people wrote it
+          </summary>
+          <pre className="mt-1 font-sans break-words whitespace-pre-wrap text-foreground/85">
+            {reading.statusPage.section}
+          </pre>
+        </details>
+      )}
     </li>
   )
 }

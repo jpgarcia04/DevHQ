@@ -42,7 +42,14 @@
       },
       "commitsKept": 2,
       "commitsMore": false,
-      "commitsDetail": null
+      "commitsDetail": null,
+      "statusPage": {
+        "detail": null,
+        "path": "docs/estado.md",
+        "paused": "no",
+        "reviewedOn": "2025-12-01",
+        "section": "- **Revisado:** 2025-12-01\n- **En pausa:** no\n\n### Siguiente paso\n\nAudit the dependencies."
+      }
     }
   ],
   "failures": [

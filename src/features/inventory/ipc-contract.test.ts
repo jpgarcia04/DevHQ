@@ -209,6 +209,7 @@ const readOnLaptop: Answer<'readCopies'>['readings'][number] = {
   lastCommitAt: at('09:00'),
   unpublishedOnHead: 2,
   unpublishedElsewhere: 0,
+  unpublishedGone: 3,
   stashes: 1,
   syncedAt: at('08:00'),
   remotes: [
@@ -312,6 +313,14 @@ const platformOnGithub: Answer<'readGithub'>['readings'][number] = {
   commitsKept: 2,
   commitsMore: false,
   commitsDetail: null,
+  statusPage: {
+    path: 'docs/estado.md',
+    section:
+      '- **Revisado:** 2025-12-01\n- **En pausa:** no\n\n### Siguiente paso\n\nAudit the dependencies.',
+    detail: null,
+    reviewedOn: '2025-12-01',
+    paused: 'no',
+  },
 }
 
 const behindMain = {
@@ -582,6 +591,7 @@ const snapshot: Answer<'list'> = {
         commitsKept: null,
         commitsMore: null,
         commitsDetail: null,
+        statusPage: null,
       },
       movedSinceRead: true,
     },

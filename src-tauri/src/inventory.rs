@@ -270,11 +270,11 @@ pub(crate) fn plain(path: &Path) -> String {
     }
 }
 
-pub(crate) const SCHEMA_VERSION: i64 = 16;
+pub(crate) const SCHEMA_VERSION: i64 = 17;
 /// Each schema version with the migration that brings an inventory to it from the one before.
 /// They build a new inventory (`create`) and upgrade an older one (`upgrade.rs`), and are never
 /// edited once released: an inventory left at any version has the structure they give it there.
-pub(crate) const MIGRATIONS: [(i64, &str); 16] = [
+pub(crate) const MIGRATIONS: [(i64, &str); 17] = [
     (1, include_str!("../migrations/001_inventory.sql")),
     (2, include_str!("../migrations/002_inventory_details.sql")),
     (3, include_str!("../migrations/003_operational_records.sql")),
@@ -291,6 +291,7 @@ pub(crate) const MIGRATIONS: [(i64, &str); 16] = [
     (14, include_str!("../migrations/014_installations.sql")),
     (15, include_str!("../migrations/015_github_readings.sql")),
     (16, include_str!("../migrations/016_github_commits.sql")),
+    (17, include_str!("../migrations/017_status_pages.sql")),
 ];
 
 // How DevHQ reaches its inventory. No opening changes its schema: an inventory in an older schema
@@ -5034,8 +5035,15 @@ pub(crate) mod tests {
             .unwrap();
         assert_eq!(version, SCHEMA_VERSION);
         // Every row, with its rowid and its values, the rebuilt table's included.
+        // Every row, with its rowid and its values; a reading of a local copy gains v17's count
+        // of commits on gone branches, null.
         for (table, rows) in tables.iter().zip(&before) {
-            assert_eq!(&dump(&db, table), rows, "{table}");
+            let rows: Vec<String> = if *table == "copy_readings" {
+                rows.iter().map(|row| format!("{row} | Null")).collect()
+            } else {
+                rows.clone()
+            };
+            assert_eq!(dump(&db, table), rows, "{table}");
         }
         assert!(dump(&db, "installation_readings").is_empty());
         // The rebuilt table keeps its relationships and its indexes, under their names.
@@ -5250,13 +5258,13 @@ pub(crate) mod tests {
             found_after("DROP INDEX events_reported"),
             Found::Mismatch(vec!["no index events_reported".to_owned()])
         );
-        // Stamped 16 with only the two tables that tell a DevHQ inventory apart.
+        // Stamped 17 with only the two tables that tell a DevHQ inventory apart.
         let stamped = nothing();
         let db = Connection::open(&stamped).unwrap();
         db.execute_batch(
             "CREATE TABLE applications (id TEXT PRIMARY KEY);
              CREATE TABLE resources (id TEXT PRIMARY KEY);
-             PRAGMA user_version = 16;",
+             PRAGMA user_version = 17;",
         )
         .unwrap();
         drop(db);

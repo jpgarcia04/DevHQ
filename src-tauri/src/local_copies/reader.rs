@@ -405,6 +405,7 @@ fn facts(repository: &Repository) -> Result<Refs, Unread> {
 
     let mut last_commit_at = head.as_ref().map(when);
     let mut elsewhere: Vec<Oid> = Vec::new();
+    let mut gone: Vec<Oid> = Vec::new();
     for item in repository.branches(Some(BranchType::Local))? {
         let (local, _) = item?;
         let Ok(commit) = local.get().peel_to_commit() else {
@@ -412,7 +413,11 @@ fn facts(repository: &Repository) -> Result<Refs, Unread> {
         };
         last_commit_at = last_commit_at.max(Some(when(&commit)));
         if Some(local.get().name_bytes()) != branch_ref.as_deref() {
-            elsewhere.push(commit.id());
+            if upstream_gone(repository, local.get().name_bytes()) {
+                gone.push(commit.id());
+            } else {
+                elsewhere.push(commit.id());
+            }
         }
     }
 
@@ -447,7 +452,10 @@ fn facts(repository: &Repository) -> Result<Refs, Unread> {
     let unpublished_on_head = unpublished(repository, head.iter().map(Commit::id), &published)?;
     let mut hidden = published.clone();
     hidden.extend(head.iter().map(Commit::id));
-    let unpublished_elsewhere = unpublished(repository, elsewhere, &hidden)?;
+    let unpublished_elsewhere = unpublished(repository, elsewhere.iter().copied(), &hidden)?;
+    // A commit both a live branch and a gone one hold was counted with the live one.
+    hidden.extend(elsewhere);
+    let unpublished_gone = unpublished(repository, gone, &hidden)?;
 
     // Each stash is an entry of the stash's log.
     let stashes = if repository.find_reference("refs/stash").is_ok() {
@@ -494,6 +502,7 @@ fn facts(repository: &Repository) -> Result<Refs, Unread> {
         last_commit_at,
         unpublished_on_head: Some(unpublished_on_head),
         unpublished_elsewhere: Some(unpublished_elsewhere),
+        unpublished_gone: Some(unpublished_gone),
         stashes: Some(u32::try_from(stashes).unwrap_or(u32::MAX)),
         synced_at,
         remotes: Some(remotes),
@@ -610,6 +619,24 @@ fn entry_time(line: &[u8]) -> Option<i64> {
         && matches!(zone[0], b'+' | b'-')
         && zone[1..5].iter().all(u8::is_ascii_digit);
     (seconds != 0 && zone_ok).then(|| seconds.saturating_mul(1000))
+}
+
+/// Whether the local branch `name` (a full ref name, as bytes) has an upstream configured whose
+/// remote branch no longer exists, as `git branch -vv` says «gone». Reads only the copy's config
+/// and its refs: `branch_upstream_name` looks the branch's `remote` and `merge` up and builds the
+/// name, without asking whether it exists, and `find_reference` only looks. A name that is not
+/// UTF-8, no upstream, an upstream that is a local branch, or any error says no.
+fn upstream_gone(repository: &Repository, name: &[u8]) -> bool {
+    let Ok(name) = std::str::from_utf8(name) else {
+        return false;
+    };
+    let Ok(upstream) = repository.branch_upstream_name(name) else {
+        return false;
+    };
+    let Ok(upstream) = upstream.as_str() else {
+        return false;
+    };
+    upstream.starts_with("refs/remotes/") && repository.find_reference(upstream).is_err()
 }
 
 /// Commits reachable from `tips` that no `hidden` commit contains, counted up to one past the

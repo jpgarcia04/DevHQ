@@ -33,6 +33,13 @@ export interface PendingTextReading {
   defaultBranch?: string | null
   workflows?: { workflow: string; conclusion: string }[] | null
   pullRequests?: { number: number; updatedAt: string; draft: boolean }[] | null
+  unpublishedGone?: number | null
+  statusPage?: {
+    path: string
+    section: string | null
+    detail: string | null
+    reviewedOn: string | null
+  } | null
 }
 
 export interface PendingTextFacts {
@@ -59,6 +66,21 @@ function listed(names: string[]) {
     : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
+/** What a status page read with a repository says for `status_old`. */
+function statusText(reading: PendingTextReading | null) {
+  const page = reading?.statusPage
+  if (!page) return 'its status page was not read'
+  if (page.section === null)
+    return `its status page (${page.path}) says nothing DevHQ reads: ${page.detail?.replace(/\.$/, '') ?? 'it could not be read'}`
+  if (page.reviewedOn === null || !reading)
+    return `its status page (${page.path}) gives no «Revisado» date DevHQ reads`
+  // Whole days, cut toward zero as the gate's integer division does.
+  const days = Math.trunc(
+    (Date.parse(reading.observedAt) - Date.parse(`${page.reviewedOn}T00:00:00Z`)) / day,
+  )
+  return `its status page (${page.path}) was last reviewed on ${page.reviewedOn}, ${counted(days, 'day')} before it was read`
+}
+
 /** What a repository's reading says for one reason. */
 function repositoryText(reason: PendingReason, reading: PendingTextReading | null) {
   switch (reason) {
@@ -76,6 +98,8 @@ function repositoryText(reason: PendingReason, reading: PendingTextReading | nul
       const drafts = waiting.filter((pull) => pull.draft).length
       return `${counted(waiting.length, 'pull request')} unchanged for more than ${counted(waitingMs / day, 'day')} (${listed(waiting.map((pull) => `#${pull.number}`))})${drafts ? `, ${counted(drafts, 'draft')} among them` : ''}`
     }
+    case 'status_old':
+      return statusText(reading)
     case 'not_found':
       return `not read: ${reading?.detail?.replace(/\.$/, '') ?? 'GitHub did not answer'}`
     case 'never_read':
@@ -107,6 +131,10 @@ function readingText(reason: PendingReason, facts: PendingTextFacts) {
     }
     case 'stashes':
       return counted(reading?.stashes ?? 0, 'stash', 'stashes')
+    case 'gone_branches': {
+      const commits = reading?.unpublishedGone ?? 0
+      return `${unpublishedText(commits)} ${commits === 1 ? 'commit' : 'commits'} on branches whose remote branch was deleted (perhaps merged already)`
+    }
     case 'version_differs':
       return `the file declared ${reading?.productVersion ?? 'a version'}, the inventory ${facts.declaredVersion ?? 'none'}`
     case 'not_installed':
@@ -124,6 +152,7 @@ function readingText(reason: PendingReason, facts: PendingTextFacts) {
     }
     case 'main_failing':
     case 'pr_waiting':
+    case 'status_old':
       return reason
     case 'not_found':
       return 'not found where declared, or not readable'

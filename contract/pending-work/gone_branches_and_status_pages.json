@@ -1,0 +1,198 @@
+{
+  "about": "Commits only on local branches whose remote branch was deleted (gone_branches) rank after stashes and never count as unpublished; a reading made before v17, without the count, gives nothing. A system's status page read with its repository is status_old when its «Revisado» was more than 14 days before the reading (exactly 14 is not), when it has no readable date, no section or could not be read; it ranks after main_ahead and before not_found. A repository read without a status page, or with a recent one, says nothing of it.",
+  "now": "2026-12-15T12:00:00Z",
+  "thisWorkstation": "laptop",
+  "archived": [],
+  "localCopies": [
+    {
+      "referenceId": "copy-gone",
+      "subject": { "type": "application", "id": "shop" },
+      "machineId": "laptop",
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-15T09:00:00Z",
+        "unpublishedOnHead": 0,
+        "unpublishedElsewhere": 0,
+        "unpublishedGone": 4,
+        "stashes": 0,
+        "changed": 0,
+        "untracked": 0,
+        "unverifiable": 0,
+        "operation": null
+      }
+    },
+    {
+      "referenceId": "copy-both",
+      "subject": { "type": "application", "id": "blog" },
+      "machineId": "laptop",
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-15T09:00:00Z",
+        "unpublishedOnHead": 0,
+        "unpublishedElsewhere": 2,
+        "unpublishedGone": 3,
+        "stashes": 0,
+        "changed": 0,
+        "untracked": 0,
+        "unverifiable": 0,
+        "operation": null
+      }
+    },
+    {
+      "referenceId": "copy-gone-stash",
+      "subject": { "type": "application", "id": "wiki" },
+      "machineId": "laptop",
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-15T09:00:00Z",
+        "unpublishedOnHead": 0,
+        "unpublishedElsewhere": 0,
+        "unpublishedGone": 1,
+        "stashes": 1,
+        "changed": 0,
+        "untracked": 0,
+        "unverifiable": 0,
+        "operation": null
+      }
+    },
+    {
+      "referenceId": "copy-before-v17",
+      "subject": { "type": "application", "id": "notes" },
+      "machineId": "laptop",
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-15T09:00:00Z",
+        "unpublishedOnHead": 0,
+        "unpublishedElsewhere": 0,
+        "stashes": 0,
+        "changed": 0,
+        "untracked": 0,
+        "unverifiable": 0,
+        "operation": null
+      }
+    }
+  ],
+  "installations": [],
+  "githubRepositories": [
+    {
+      "referenceId": "repo-old-page",
+      "subject": { "type": "application", "id": "shop" },
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-15T09:00:00Z",
+        "workflows": [],
+        "pullRequests": [],
+        "statusPage": { "section": "- **Revisado:** 2026-11-30", "reviewedOn": "2026-11-30" }
+      }
+    },
+    {
+      "referenceId": "repo-fourteen",
+      "subject": { "type": "application", "id": "blog" },
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-15T00:00:00Z",
+        "workflows": [],
+        "pullRequests": [],
+        "statusPage": { "section": "- **Revisado:** 2026-12-01", "reviewedOn": "2026-12-01" }
+      }
+    },
+    {
+      "referenceId": "repo-no-date",
+      "subject": { "type": "application", "id": "wiki" },
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-15T09:00:00Z",
+        "workflows": [],
+        "pullRequests": [],
+        "statusPage": { "section": "Nothing dated.", "reviewedOn": null }
+      }
+    },
+    {
+      "referenceId": "repo-no-section",
+      "subject": { "type": "application", "id": "notes" },
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-15T09:00:00Z",
+        "workflows": [],
+        "pullRequests": [],
+        "statusPage": { "section": null, "reviewedOn": null }
+      }
+    },
+    {
+      "referenceId": "repo-recent",
+      "subject": { "type": "application", "id": "atlas" },
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-15T09:00:00Z",
+        "workflows": [],
+        "pullRequests": [],
+        "statusPage": { "section": "- **Revisado:** 2026-12-14", "reviewedOn": "2026-12-14" }
+      }
+    },
+    {
+      "referenceId": "repo-no-page",
+      "subject": { "type": "application", "id": "mirlo" },
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-15T09:00:00Z",
+        "workflows": [],
+        "pullRequests": []
+      }
+    },
+    {
+      "referenceId": "repo-waiting-and-old",
+      "subject": { "type": "application", "id": "faro" },
+      "latest": {
+        "outcome": "read",
+        "observedAt": "2026-12-15T09:00:00Z",
+        "workflows": [],
+        "pullRequests": [{ "updatedAt": "2026-12-01T09:00:00Z" }],
+        "statusPage": { "section": "- **Revisado:** 2026-10-01", "reviewedOn": "2026-10-01" }
+      }
+    }
+  ],
+  "expected": [
+    {
+      "kind": "localCopy",
+      "referenceId": "copy-both",
+      "subject": { "type": "application", "id": "blog" },
+      "reasons": ["unpublished", "gone_branches"]
+    },
+    {
+      "kind": "localCopy",
+      "referenceId": "copy-gone-stash",
+      "subject": { "type": "application", "id": "wiki" },
+      "reasons": ["stashes", "gone_branches"]
+    },
+    {
+      "kind": "localCopy",
+      "referenceId": "copy-gone",
+      "subject": { "type": "application", "id": "shop" },
+      "reasons": ["gone_branches"]
+    },
+    {
+      "kind": "repository",
+      "referenceId": "repo-waiting-and-old",
+      "subject": { "type": "application", "id": "faro" },
+      "reasons": ["pr_waiting", "status_old"]
+    },
+    {
+      "kind": "repository",
+      "referenceId": "repo-old-page",
+      "subject": { "type": "application", "id": "shop" },
+      "reasons": ["status_old"]
+    },
+    {
+      "kind": "repository",
+      "referenceId": "repo-no-date",
+      "subject": { "type": "application", "id": "wiki" },
+      "reasons": ["status_old"]
+    },
+    {
+      "kind": "repository",
+      "referenceId": "repo-no-section",
+      "subject": { "type": "application", "id": "notes" },
+      "reasons": ["status_old"]
+    }
+  ]
+}
