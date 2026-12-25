@@ -14,13 +14,15 @@ en las caminatas) queda en la historia de git de esta nota y en
 
 ## Estado en corto
 
-- **Revisado:** 2026-12-15
+- **Revisado:** 2026-12-25
 - **En pausa:** no
-- **Versión:** 0.2.8 (esquema v17) en este cambio; el último instalador es 0.2.7 (esquema v16).
+- **Versión:** 0.2.8 (esquema v17), instalada el 2026-12-17.
 
 ### Qué cambió
 
-- 2026-12-15: 0.2.8 (este cambio): DevHQ lee la sección «Estado en corto» de la página de estado con
+- 2026-12-25: propuesta [copia-para-servidor.md](copia-para-servidor.md): una copia del inventario para
+  consultarlo desde otra máquina, y lecturas sueltas con la ventana cerrada. Sin código.
+- 2026-12-16: [#43](https://github.com/jpgarcia04/DevHQ/pull/43), 0.2.8: DevHQ lee la sección «Estado en corto» de la página de estado con
   cada repositorio en GitHub (motivo `status_old` a los 14 días), cuenta aparte los commits de ramas
   cuyo remoto se borró (`gone_branches`) y la puerta dice primero cuando sus lecturas son viejas.
 - 2026-12-07: [#40](https://github.com/jpgarcia04/DevHQ/pull/40), 0.2.7: la puerta responde en
@@ -30,14 +32,13 @@ en las caminatas) queda en la historia de git de esta nota y en
 
 ### Te toca a JP
 
-- Cuando se fusione la 0.2.8: instalarla encima, abrir DevHQ y pulsar «Back up and upgrade» (v16 a
-  v17).
+- Revisar la propuesta de la copia para un servidor. Fusionarla es aceptarla.
 - Lo de «Lo que solo se puede hacer en la laptop», abajo: Claude Code y Codex registrados de verdad
   con la ventana abierta.
 
 ### Espera a un agente
 
-- La corrida de Windows de la 0.2.8 (el lector de copias cambió: batería hostil en Windows).
+- Nada hasta que se acepte la propuesta.
 
 ### Bloqueado por
 
@@ -45,13 +46,13 @@ en las caminatas) queda en la historia de git de esta nota y en
 
 ### Decisiones abiertas
 
+- La copia para un servidor ([copia-para-servidor.md](copia-para-servidor.md)), propuesta.
 - La próxima prioridad después de la 0.2.8 y la propuesta de abrir una referencia («Qué hacer, en
   orden», abajo).
 
 ### Siguiente paso
 
-Fusionar la 0.2.8 cuando pasen sus comprobaciones, instalarla y repetir la prueba con una IA nueva
-para ver cuánto contesta ya DevHQ solo ([estado-en-corto.md](estado-en-corto.md)).
+Que la persona acepte o corrija la propuesta de la copia para un servidor.
 
 _Formato común del ecosistema de JP: las mismas secciones, con los mismos títulos, en la página de
 estado de cada repositorio, para que una persona, un agente o DevHQ sepa en un minuto en qué va.
