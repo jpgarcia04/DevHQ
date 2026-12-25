@@ -1,9 +1,8 @@
 # Una copia para consultar DevHQ desde otra máquina
 
-Estado: **propuesta** (25 dic 2026), sin código. La persona ya eligió lo de fondo: tener en casa un
+Estado: **aceptada** (26 dic 2026), sin construir. La persona quiere tener en casa un
 servidor siempre prendido que conteste preguntas sobre sus sistemas, con una copia que le manda su
-estación de trabajo. Cómo lo hace DevHQ queda aceptado si fusiona el pull request que trae este
-documento. Hasta que se construya mandan la [especificación](especificacion.md) y las reglas de
+estación de trabajo. Hasta que se construya mandan la [especificación](especificacion.md) y las reglas de
 `CLAUDE.md` tal como están; el cambio que lo construya reescribe las dos en el mismo commit.
 
 ## El problema

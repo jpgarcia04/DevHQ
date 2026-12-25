@@ -14,13 +14,13 @@ en las caminatas) queda en la historia de git de esta nota y en
 
 ## Estado en corto
 
-- **Revisado:** 2026-12-25
+- **Revisado:** 2026-12-26
 - **En pausa:** no
 - **Versión:** 0.2.8 (esquema v17), instalada el 2026-12-17.
 
 ### Qué cambió
 
-- 2026-12-25: propuesta [copia-para-servidor.md](copia-para-servidor.md): una copia del inventario para
+- 2026-12-26: aceptada [copia-para-servidor.md](copia-para-servidor.md): una copia del inventario para
   consultarlo desde otra máquina, y lecturas sueltas con la ventana cerrada. Sin código.
 - 2026-12-16: [#43](https://github.com/jpgarcia04/DevHQ/pull/43), 0.2.8: DevHQ lee la sección «Estado en corto» de la página de estado con
   cada repositorio en GitHub (motivo `status_old` a los 14 días), cuenta aparte los commits de ramas
@@ -32,13 +32,13 @@ en las caminatas) queda en la historia de git de esta nota y en
 
 ### Te toca a JP
 
-- Revisar la propuesta de la copia para un servidor. Fusionarla es aceptarla.
 - Lo de «Lo que solo se puede hacer en la laptop», abajo: Claude Code y Codex registrados de verdad
   con la ventana abierta.
 
 ### Espera a un agente
 
-- Nada hasta que se acepte la propuesta.
+- Construir [copia-para-servidor.md](copia-para-servidor.md), después de la primera etapa en Aetheris
+  y Brain.
 
 ### Bloqueado por
 
@@ -46,13 +46,12 @@ en las caminatas) queda en la historia de git de esta nota y en
 
 ### Decisiones abiertas
 
-- La copia para un servidor ([copia-para-servidor.md](copia-para-servidor.md)), propuesta.
 - La próxima prioridad después de la 0.2.8 y la propuesta de abrir una referencia («Qué hacer, en
   orden», abajo).
 
 ### Siguiente paso
 
-Que la persona acepte o corrija la propuesta de la copia para un servidor.
+Construir la copia para un servidor cuando la primera etapa, que no toca DevHQ, demuestre que sirve.
 
 _Formato común del ecosistema de JP: las mismas secciones, con los mismos títulos, en la página de
 estado de cada repositorio, para que una persona, un agente o DevHQ sepa en un minuto en qué va.
