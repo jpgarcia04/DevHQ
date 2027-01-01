@@ -287,22 +287,31 @@ mod windows_tasks {
     }
 
     /// Runs `work` on the scheduler's root folder, where a person's own tasks may be without an
-    /// administrator's rights. Every interface is released before COM stops: `work` returns none.
+    /// administrator's rights. Everything COM gives must be released before it stops, or the
+    /// release reaches a library that is no longer loaded and the process dies: the interfaces,
+    /// which live and go, temporaries included, in a function of their own (`on_folder`), and the
+    /// error, which can carry one and is only text by the time COM stops.
     fn in_folder<T>(
         work: impl FnOnce(&ITaskFolder) -> windows::core::Result<T>,
     ) -> Result<T, String> {
-        let run = || {
-            let _com = Com::start()?;
-            // SAFETY: COM runs on this thread until `_com` goes, after the interfaces do; empty
-            // variants ask for the local scheduler as the person who runs DevHQ.
-            unsafe {
-                let service: ITaskService = CoCreateInstance(&Service, None, CLSCTX_INPROC_SERVER)?;
-                let none = VARIANT::default();
-                service.Connect(&none, &none, &none, &none)?;
-                work(&service.GetFolder(&BSTR::from("\\"))?)
-            }
+        let _com = Com::start().map_err(|error| error.to_string())?;
+        let done: Result<T, String> = on_folder(work).map_err(|error| error.to_string());
+        done
+    }
+
+    /// `in_folder`, on a thread where COM runs; `T` is never an interface.
+    fn on_folder<T>(
+        work: impl FnOnce(&ITaskFolder) -> windows::core::Result<T>,
+    ) -> windows::core::Result<T> {
+        // SAFETY: COM runs on this thread until after this function returns; empty variants ask for
+        // the local scheduler as the person who runs DevHQ.
+        let folder = unsafe {
+            let service: ITaskService = CoCreateInstance(&Service, None, CLSCTX_INPROC_SERVER)?;
+            let none = VARIANT::default();
+            service.Connect(&none, &none, &none, &none)?;
+            service.GetFolder(&BSTR::from("\\"))?
         };
-        run().map_err(|error| error.to_string())
+        work(&folder)
     }
 
     fn missing(error: &windows::core::Error) -> bool {
