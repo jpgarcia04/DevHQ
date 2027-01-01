@@ -4,6 +4,7 @@ import type { EntityRef, Observation, RecordedEvent } from '@/domain/models'
 import type {
   AgentAccess,
   GithubToken,
+  ScheduledReading,
   BackupFolder,
   CopyReading,
   Installation,
@@ -610,6 +611,16 @@ export function previewBackend(database: PreviewDatabase) {
       // The preview keeps no token; saving or removing one writes, so it is refused.
       case 'github_token':
         return { stored: false, store: 'windows_credential_manager' } satisfies GithubToken
+      // Turning it on or off writes, so it is refused.
+      case 'scheduled_reading':
+        return {
+          state: 'off',
+          task: 'DevHQ read once a day (development data)',
+          starts: null,
+          lastRun: null,
+          lastResult: null,
+          nextRun: null,
+        } satisfies ScheduledReading
       case 'older_observations':
         return olderObservations(args.subject as EntityRef, args.before as string)
       case 'older_events':

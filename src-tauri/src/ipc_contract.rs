@@ -100,6 +100,11 @@ fn devhq_after(
     );
     // Never the system's credential store, which may hold the person's token.
     tauri::Manager::manage(&app, crate::credentials::tests::in_memory());
+    // Nor its scheduler, where the person's task may be.
+    tauri::Manager::manage(
+        &app,
+        std::sync::Arc::new(crate::schedule::tests::in_memory()),
+    );
     let window = WebviewWindowBuilder::new(&app, "main", Default::default())
         .build()
         .unwrap();
@@ -210,7 +215,9 @@ fn arguments(command: &str) -> Vec<(&'static str, Reader)> {
         | "agent_access"
         | "inspect_upgrade"
         | "github_token"
-        | "remove_github_token" => vec![],
+        | "remove_github_token"
+        | "scheduled_reading" => vec![],
+        "set_scheduled_reading" => vec![("on", read_completely::<bool>)],
         "save_github_token" => vec![("token", text)],
         "set_agent_access" => vec![("mode", text)],
         "save_resource" => vec![("input", read_completely::<ResourceInput>)],
@@ -354,14 +361,17 @@ fn files(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 }
 
 /// Commands that never open the inventory: they say where it is, list its backups folder, stream
-/// supervision's status, or keep the GitHub token, which lives in the system's credential store.
-const OPEN_NOTHING: [&str; 6] = [
+/// supervision's status, keep the GitHub token, which lives in the system's credential store, or ask the system's
+/// scheduler for the daily reading.
+const OPEN_NOTHING: [&str; 8] = [
     "data_location",
     "list_backups",
     "watch_http_monitor",
     "github_token",
     "save_github_token",
     "remove_github_token",
+    "scheduled_reading",
+    "set_scheduled_reading",
 ];
 
 /// The window serves nothing from a file that is not an inventory in this build's schema: started
@@ -1232,6 +1242,17 @@ fn every_answer_has_the_shape_the_window_expects() {
             value(&crate::credentials::GithubToken {
                 stored: true,
                 store: "windows_credential_manager",
+            }),
+        ),
+        (
+            "scheduled_reading".to_owned(),
+            value(&crate::schedule::ScheduledReading {
+                state: "on",
+                task: "DevHQ read once a day".into(),
+                starts: None,
+                last_run: Some("2026-01-01T12:00:03".into()),
+                last_result: Some(0),
+                next_run: Some("2026-01-02T12:00:00".into()),
             }),
         ),
         (

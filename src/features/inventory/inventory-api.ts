@@ -560,6 +560,23 @@ export interface AgentAccess {
 export type CredentialStore = 'windows_credential_manager' | 'linux_session_keyring' | 'none'
 
 /** Whether DevHQ keeps a GitHub token, and where. The token itself never reaches the window. */
+/** Whether the system's scheduler starts DevHQ's reading once a day, as it says at this moment. */
+export interface ScheduledReading {
+  /**
+   * `disabled`: there, but disabled in the system's own window. `elsewhere`: it starts something
+   * other than this DevHQ's reading (`starts`). `unsupported`: no scheduler DevHQ knows.
+   */
+  state: 'on' | 'off' | 'disabled' | 'elsewhere' | 'unsupported'
+  /** The task's name in the system's scheduler. */
+  task: string
+  starts: string | null
+  /** In this computer's local time, without an offset, as the scheduler gives it. */
+  lastRun: string | null
+  /** The exit code of that run: 0 when everything was read. */
+  lastResult: number | null
+  nextRun: string | null
+}
+
 export interface GithubToken {
   stored: boolean
   store: CredentialStore
@@ -784,6 +801,8 @@ export const inventoryApi = {
    */
   saveGithubToken: (token: string) => invoke<GithubToken>('save_github_token', { token }),
   removeGithubToken: () => invoke<GithubToken>('remove_github_token'),
+  scheduledReading: () => invoke<ScheduledReading>('scheduled_reading'),
+  setScheduledReading: (on: boolean) => invoke<ScheduledReading>('set_scheduled_reading', { on }),
   /**
    * Reads on GitHub, with the kept token, the repositories named, or with null every repository of
    * every system but archived applications. Refused (`no_token`) when no token is kept.

@@ -1,9 +1,9 @@
 # Una copia para consultar DevHQ desde otra máquina
 
-Estado: **aceptada** (26 dic 2026), sin construir. La persona quiere tener en casa un
+Estado: **aceptada** (26 dic 2026) y **construida** (1 ene 2027, 0.2.9); qué hace exactamente lo dice la
+[especificación](especificacion.md#lectura-diaria-y-copia-para-otra-máquina). La persona quiere tener en casa un
 servidor siempre prendido que conteste preguntas sobre sus sistemas, con una copia que le manda su
-estación de trabajo. Hasta que se construya mandan la [especificación](especificacion.md) y las reglas de
-`CLAUDE.md` tal como están; el cambio que lo construya reescribe las dos en el mismo commit.
+estación de trabajo. Mandar la copia y montar el servidor siguen sin construir.
 
 ## El problema
 
@@ -71,8 +71,8 @@ es menos: lecturas sueltas, sin avisos.
   si alguien escribió una en una nota, viaja. El disco del servidor tiene que estar cifrado.
 - **La edad de la copia y la de las lecturas son distintas.** La puerta dice la segunda; la primera la dice
   quien la manda.
-- **No está probado entre dos máquinas.** Antes de construir: una copia hecha en Windows, abierta por la
-  puerta en Linux, con datos inventados.
+- **No está probado entre dos máquinas.** La puerta sirve la copia en la misma máquina donde se hizo, en
+  Linux y en Windows, con datos inventados; falta una hecha en Windows y abierta en Linux.
 
 ## Lo que cuesta
 

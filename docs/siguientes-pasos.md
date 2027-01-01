@@ -14,12 +14,15 @@ en las caminatas) queda en la historia de git de esta nota y en
 
 ## Estado en corto
 
-- **Revisado:** 2026-12-26
+- **Revisado:** 2027-01-01
 - **En pausa:** no
-- **Versión:** 0.2.8 (esquema v17), instalada el 2026-12-17.
+- **Versión:** 0.2.8 (esquema v17), instalada el 2026-12-17. La 0.2.9, del mismo esquema, falta por instalar.
 
 ### Qué cambió
 
+- 2027-01-01: 0.2.9: DevHQ puede leer una vez al día sin abrir la ventana (Settings › Daily reading,
+  apagado de fábrica) y dejar una copia verificada del inventario para otra máquina
+  (`--export-copy`), como decidió [copia-para-servidor.md](copia-para-servidor.md).
 - 2026-12-26: aceptada [copia-para-servidor.md](copia-para-servidor.md): una copia del inventario para
   consultarlo desde otra máquina, y lecturas sueltas con la ventana cerrada. Sin código.
 - 2026-12-16: [#43](https://github.com/jpgarcia04/DevHQ/pull/43), 0.2.8: DevHQ lee la sección «Estado en corto» de la página de estado con
@@ -32,13 +35,14 @@ en las caminatas) queda en la historia de git de esta nota y en
 
 ### Te toca a JP
 
+- Instalar la 0.2.9 encima y, si quieres datos frescos sin abrir DevHQ, activar Settings › Daily reading.
 - Lo de «Lo que solo se puede hacer en la laptop», abajo: Claude Code y Codex registrados de verdad
   con la ventana abierta.
 
 ### Espera a un agente
 
-- Construir [copia-para-servidor.md](copia-para-servidor.md), después de la primera etapa en Aetheris
-  y Brain.
+- Probar en la laptop la tarea diaria, y abrir en Linux una copia hecha en Windows.
+- Mandar la copia al servidor, cuando haya servidor.
 
 ### Bloqueado por
 
@@ -51,7 +55,7 @@ en las caminatas) queda en la historia de git de esta nota y en
 
 ### Siguiente paso
 
-Construir la copia para un servidor cuando la primera etapa, que no toca DevHQ, demuestre que sirve.
+Instalar la 0.2.9 y comprobar que la lectura diaria corre y lo dice en Settings.
 
 _Formato común del ecosistema de JP: las mismas secciones, con los mismos títulos, en la página de
 estado de cada repositorio, para que una persona, un agente o DevHQ sepa en un minuto en qué va.

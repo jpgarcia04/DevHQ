@@ -198,6 +198,19 @@ pub struct Inventory {
     pub automated_history: records::AutomatedHistory,
 }
 
+impl Inventory {
+    /// Whether `subject` is an archived application, which no reading of everything includes.
+    pub(crate) fn archived(&self, subject: &records::Subject) -> bool {
+        match subject {
+            records::Subject::Application { id } => self
+                .applications
+                .iter()
+                .any(|item| &item.id == id && item.lifecycle == "archived"),
+            records::Subject::Resource { .. } => false,
+        }
+    }
+}
+
 /// Where the inventory lives on this device, so that a person can back it up.
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -489,6 +502,19 @@ fn empty_log(db: &Connection, patience: Duration) -> bool {
     emptied
 }
 
+/// Empties the log of the inventory at `path` after readings nobody's window holds the log for
+/// (`read_once`), as an agent's write does, and for the same reason (see `empty_log`): a gate that
+/// read while one of them was kept may have left the log with its changes and nothing holding it,
+/// which every gate then refuses. As there, a log it cannot empty is no error: what was kept stays.
+pub(crate) fn fold_log(path: &Path) {
+    if let Ok(mut db) = open_current(path) {
+        // Only an inventory of ours, whatever took its place meanwhile.
+        if begin(&mut db, TransactionBehavior::Deferred).is_ok() {
+            empty_log(&db, BUSY_TIMEOUT);
+        }
+    }
+}
+
 /// Runs `work` in a write transaction for `by` on the inventory at `path` (see `begin_write`), and
 /// commits what it did unless it failed.
 pub(crate) fn write<T>(
@@ -576,7 +602,7 @@ pub(crate) fn create(path: &Path) -> Result<bool, ApiError> {
 
 /// The files SQLite keeps beside the database at `path` that are there: its rollback journal, its
 /// write-ahead log and the log's index, whatever they hold (anything with the name counts).
-fn leftovers(path: &Path) -> std::io::Result<Vec<PathBuf>> {
+pub(crate) fn leftovers(path: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut found = Vec::new();
     for suffix in ["-journal", "-wal", "-shm"] {
         let file = beside(path, suffix);
@@ -5553,7 +5579,7 @@ pub(crate) mod tests {
 
     /// Another agent's gate reading the inventory at `path` (see `reads_until_released`), started
     /// once it reads, and holding its `connection` or its read `transaction` until `release` appears.
-    fn reader(path: &Path, release: &Path, hold: &str) -> Writer {
+    pub(crate) fn reader(path: &Path, release: &Path, hold: &str) -> Writer {
         helper(
             "inventory::tests::reads_until_released",
             READER,

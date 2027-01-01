@@ -19,7 +19,7 @@
  * an agent changes.
  */
 import assert from 'node:assert/strict'
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { copyFile, mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises'
@@ -225,10 +225,10 @@ async function healthServer() {
  * The agent gate of the executable under test, started and driven as an MCP client does: no
  * `--database`, so it opens where DevHQ keeps its data by itself, and one JSON-RPC message per line
  * on its stdin and stdout. It names itself `native-walk`, so what it writes is tagged «Agent ·
- * native-walk».
+ * native-walk». `options` are for the server's gate, which opens a copy by its path.
  */
-function agentGate(binary: string, env: NodeJS.ProcessEnv) {
-  const child = spawn(binary, ['--mcp'], {
+function agentGate(binary: string, env: NodeJS.ProcessEnv, options: string[] = []) {
+  const child = spawn(binary, ['--mcp', ...options], {
     env,
     stdio: ['pipe', 'pipe', 'inherit'],
   })
@@ -274,6 +274,9 @@ const helpers: ChildProcess[] = []
 const isolated = await isolate(appBinary())
 // The hostile copy lives outside DevHQ's data, as a person's working copies do.
 const copies = await mkdtemp(join(tmpdir(), 'devhq-copies-'))
+// Where the walk leaves the copy for a server.
+const forServer = join(copies, 'for-server')
+const serverCopy = join(forServer, 'devhq-copy.sqlite3')
 const server = await healthServer()
 let session: Session | undefined
 let pid: number | undefined
@@ -688,6 +691,29 @@ try {
     )
   })
 
+  await step('The daily reading is off until turned on, and leaves with the switch', async () => {
+    const section = "//section[@aria-labelledby='daily-reading-heading']"
+    if (process.platform !== 'win32') {
+      await ui.see('Not available here', section)
+      return
+    }
+    // The real Task Scheduler, under the name development data has for it.
+    const task = () =>
+      spawnSync('schtasks.exe', ['/Query', '/TN', 'DevHQ read once a day (development data)'])
+        .status === 0
+    await ui.see('Off: DevHQ reads only while its window is open.', section)
+    assert.equal(task(), false)
+    await ui.click(button('Turn on daily reading', section))
+    try {
+      await ui.see('It has not run yet.', section)
+      assert.equal(task(), true)
+    } finally {
+      await ui.click(button('Turn off daily reading', section))
+    }
+    await ui.see('Off: DevHQ reads only while its window is open.', section)
+    assert.equal(task(), false)
+  })
+
   await step('Declare a hostile working copy of the application', async () => {
     await ui.go('Applications')
     await ui.click("//main//a[@aria-label='Open Status page']")
@@ -790,6 +816,22 @@ try {
     await ui.see('asked by native-walk')
   })
 
+  await step(
+    'With the window open, a run without a window reads nothing and a copy can be made',
+    async () => {
+      const readings = () => valueOf(database, 'SELECT count(*) FROM copy_readings')
+      const before = readings()
+      const read = spawnSync(binary, ['--read-once'], { env, encoding: 'utf8' })
+      assert.equal(read.status, 0, read.stderr)
+      assert.equal(readings(), before, 'the window reads for itself')
+      await mkdir(forServer)
+      const exported = spawnSync(binary, ['--export-copy', forServer], { env, encoding: 'utf8' })
+      assert.equal(exported.status, 0, exported.stderr)
+      // What the window wrote is still in its log, and the copy has it all the same.
+      assert.deepEqual(rowsOf(serverCopy), rowsOf(database))
+    },
+  )
+
   await step('Closing the window ends DevHQ and leaves one complete file', async () => {
     closeWindow(pid!, env)
     await until('DevHQ to exit', () => !alive(pid!), 20_000)
@@ -858,6 +900,47 @@ try {
     const [backup] = (await readdir(join(aside, 'backups'))).sort()
     assert.deepEqual(rowsOf(join(aside, 'backups', backup!)), before)
   })
+
+  await step(
+    'Without a window, it reads once, and a gate serves the copy for a server',
+    async () => {
+      const counted = () => [
+        valueOf(database, 'SELECT count(*) FROM copy_readings'),
+        valueOf(database, 'SELECT count(*) FROM installation_readings'),
+      ]
+      const before = counted().map(Number)
+      const read = spawnSync(binary, ['--read-once'], { env, encoding: 'utf8' })
+      assert.equal(read.status, 0, read.stderr)
+      assert.deepEqual(
+        counted(),
+        before.map((count) => count + 1),
+        'the copy and the installation, once each',
+      )
+      copy.assertUntouched('The reading without a window')
+      // In place of the copy made with the window open, and now with these readings.
+      const exported = spawnSync(binary, ['--export-copy', forServer], { env, encoding: 'utf8' })
+      assert.equal(exported.status, 0, exported.stderr)
+      assert.deepEqual(rowsOf(serverCopy), rowsOf(database))
+      assert.equal(journalOf(serverCopy), 'rollback', 'the copy is one complete file')
+      assert.deepEqual((await readdir(forServer)).sort(), [
+        'devhq-copy.sqlite3',
+        'devhq-copy.sqlite3.lock',
+      ])
+      const server = agentGate(binary, env, ['--database', serverCopy, '--access', 'read'])
+      await server.request('initialize', {
+        protocolVersion: '2025-06-18',
+        capabilities: {},
+        clientInfo: { name: 'server', version: '1' },
+      })
+      const systems = await server.tool('list_systems')
+      assert.match(JSON.stringify(systems.applications), /Status page/)
+      assert.equal(await server.close(), 0)
+      // Never into its own data folder.
+      const refused = spawnSync(binary, ['--export-copy', dataDirectory], { env, encoding: 'utf8' })
+      assert.equal(refused.status, 1)
+      assert.match(refused.stderr, /data folder/)
+    },
+  )
 } catch (error) {
   failed = true
   console.error(error)

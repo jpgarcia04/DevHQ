@@ -66,8 +66,8 @@ export function GithubTokenSettings() {
       <p className="mt-4 text-xs leading-6 text-muted-foreground">
         With this token DevHQ reads the GitHub repositories your applications and resources name as
         their repository: whether the default branch passes its checks and which pull requests have
-        waited for days. It reads them once when it opens and when you press Read GitHub in Pending
-        work, never in the background.
+        waited for days. It reads them once when it opens, when you press Read GitHub in Pending
+        work and, if you turn on the daily reading, once a day.
       </p>
       <p className="mt-3 text-xs leading-6 text-muted-foreground">
         On GitHub, create a fine-grained token (Settings › Developer settings › Personal access

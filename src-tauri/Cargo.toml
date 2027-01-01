@@ -1,6 +1,6 @@
 [package]
 name = "devhq"
-version = "0.2.8"
+version = "0.2.9"
 description = "The operations home for a personal software ecosystem"
 authors = ["DevHQ"]
 edition = "2021"
@@ -57,6 +57,16 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Registry",
     "Win32_System_Threading",
     "Win32_System_WindowsProgramming",
+] }
+
+# The system's task scheduler, which only has a COM interface, for the reading Settings schedules
+# (`schedule.rs`). The version Tauri's own window uses; no new crate.
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_System_TaskScheduler",
+    "Win32_System_Variant",
 ] }
 
 # A seccomp filter on Linux; on every Unix, whether a connection holds an inventory's write-ahead

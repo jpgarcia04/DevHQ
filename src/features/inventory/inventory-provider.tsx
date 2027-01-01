@@ -384,6 +384,8 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
         githubToken: inventoryApi.githubToken,
         saveGithubToken: inventoryApi.saveGithubToken,
         removeGithubToken: inventoryApi.removeGithubToken,
+        scheduledReading: inventoryApi.scheduledReading,
+        setScheduledReading: inventoryApi.setScheduledReading,
         saveResource: (input) => persist(inventoryApi.saveResource(input), 'Resource'),
         saveApplication: (input) => persist(inventoryApi.saveApplication(input), 'Application'),
         deleteApplication: (id) =>

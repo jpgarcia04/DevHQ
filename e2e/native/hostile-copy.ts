@@ -18,6 +18,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
@@ -78,11 +79,11 @@ function differences(before: Map<string, string>, after: Map<string, string>) {
 export function hostileCopy(folder: string, remote: string) {
   mkdirSync(folder, { recursive: true })
   const copy = join(folder, 'status-page')
-  const marks = join(folder, 'marks.txt')
+  const marksFile = join(folder, 'marks.txt')
   // Git for Windows runs these through its own sh, which takes C:/ paths.
   const slash = (path: string) => path.replaceAll('\\', '/')
   const marker = join(folder, 'marker.sh')
-  writeFileSync(marker, `#!/bin/sh\necho "$*" >> '${slash(marks)}'\n`)
+  writeFileSync(marker, `#!/bin/sh\necho "$*" >> '${slash(marksFile)}'\n`)
   chmodSync(marker, 0o755)
 
   mkdirSync(copy)
@@ -123,8 +124,8 @@ export function hostileCopy(folder: string, remote: string) {
     chmodSync(join(hooks, hook), 0o755)
   }
 
-  const before = snapshot(copy)
-  const marked = () => (existsSync(marks) ? readFileSync(marks, 'utf8').trim() : '')
+  let before = snapshot(copy)
+  const marked = () => (existsSync(marksFile) ? readFileSync(marksFile, 'utf8').trim() : '')
   return {
     path: copy,
     /** Fails if any marker ran or any file of the copy changed, appeared or went. */
@@ -132,10 +133,16 @@ export function hostileCopy(folder: string, remote: string) {
       assert.equal(marked(), '', `${what} ran programs the copy names`)
       assert.deepEqual(differences(before, snapshot(copy)), [], `${what} wrote to the copy`)
     },
-    /** The installed Git reading the same copy: the marks it leaves show the config is live. */
+    /**
+     * The installed Git reading the same copy: the marks it leaves show the config is live. They
+     * are Git's, as what it wrote in the index is, so later readings are judged from after it.
+     */
     gitStatusMarks() {
       git(copy, ['status', '--porcelain'])
-      return marked()
+      const marks = marked()
+      rmSync(marksFile, { force: true })
+      before = snapshot(copy)
+      return marks
     },
   }
 }

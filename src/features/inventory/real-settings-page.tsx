@@ -7,6 +7,7 @@ import { GithubTokenSettings } from './github-token'
 import { useCopy } from './copy'
 import { inventoryError, type DataLocation, type PreviousLocation } from './inventory-api'
 import { useInventory } from './inventory-context'
+import { DailyReading } from './daily-reading'
 import { ThisComputer } from './this-computer'
 
 function FileName({ children }: { children: string }) {
@@ -161,6 +162,7 @@ export function RealSettingsPage() {
       />
       <DatabaseFile />
       <ThisComputer />
+      <DailyReading />
       <AgentGate />
       <GithubTokenSettings />
       <section className="panel max-w-3xl p-6">
@@ -203,7 +205,7 @@ export function RealSettingsPage() {
         </p>
         <p className="mt-3 text-xs leading-6 text-muted-foreground">
           Supervision runs a check every 5 to 60 minutes, only while this window is open: closing
-          DevHQ stops it, and nothing runs in the background or with the app closed. A check never
+          DevHQ stops it, and no check runs in the background or with the app closed. A check never
           runs twice at once and failures are not retried; the next run comes one interval after the
           last one ended. When DevHQ opens again, an overdue check runs once, not once per missed
           interval. Each result must stay valid for longer than the interval, so supervised evidence
