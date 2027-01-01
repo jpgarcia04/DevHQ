@@ -47,6 +47,8 @@ const calls: Record<keyof typeof inventoryApi, () => Promise<unknown>> = {
       'github_pat_11AAAAAAA0invented0for0tests0only_0000000000000000000000000000000000000000000000',
     ),
   removeGithubToken: () => inventoryApi.removeGithubToken(),
+  scheduledReading: () => inventoryApi.scheduledReading(),
+  setScheduledReading: () => inventoryApi.setScheduledReading(true),
   saveResource: () =>
     inventoryApi.saveResource({
       id: 'host',
@@ -809,6 +811,15 @@ const agentAccess: Answer<'agentAccess'> = {
 
 const githubToken: Answer<'githubToken'> = { stored: true, store: 'windows_credential_manager' }
 
+const scheduledReading: Answer<'scheduledReading'> = {
+  state: 'on',
+  task: 'DevHQ read once a day',
+  starts: null,
+  lastRun: '2026-01-01T12:00:03',
+  lastResult: 0,
+  nextRun: '2026-01-02T12:00:00',
+}
+
 const backup: Answer<'backupInventory'> = {
   name: 'inventory-20260101T100500.123Z.sqlite3',
   path: `${folder}\\backups\\inventory-20260101T100500.123Z.sqlite3`,
@@ -929,6 +940,7 @@ const answers: Record<string, unknown> = {
   list_backups: backups,
   agent_access: agentAccess,
   github_token: githubToken,
+  scheduled_reading: scheduledReading,
   watch_http_monitor: supervision,
   this_workstation: laptop,
   read_copies: readCopies,

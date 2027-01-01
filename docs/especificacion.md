@@ -16,8 +16,9 @@ DevHQ no reemplaza VS Code, una terminal, GitHub Desktop, Docker Desktop, Codex 
 Claude Code. Conserva inventario local, la evidencia que registras a mano, la de
 comprobaciones HTTP(S) que lanzas tú o que supervisa **solo mientras su ventana está
 abierta**, lo que lee en las copias locales y en las instalaciones de esta estación de trabajo y lo
-que GitHub dice de los repositorios que nombra el inventario, cuando se lo pides y una vez al abrirse
-su ventana, sin ejecutar nada de lo que nombran. **No funciona en segundo plano ni opera sistemas.** Guarda una sola credencial, un token de GitHub de
+que GitHub dice de los repositorios que nombra el inventario, cuando se lo pides, una vez al abrirse
+su ventana y, si lo activas, una vez al día con la ventana cerrada (ver
+[Lectura diaria](#lectura-diaria-y-copia-para-otra-máquina)), sin ejecutar nada de lo que nombran. **No se queda corriendo en segundo plano ni opera sistemas.** Guarda una sola credencial, un token de GitHub de
 solo lectura, y solo en el almacén de credenciales del sistema (ver [Token de GitHub](#token-de-github)).
 
 ## Qué incluye
@@ -383,8 +384,8 @@ registro de cambios; cada lectura guarda en qué máquina se hizo. Las VMs clona
 **A petición, y una vez al abrirse la ventana.** `read_copies` lee las copias que se nombran o, sin
 nombrar ninguna, todas las de esta estación salvo las de aplicaciones archivadas, una tras otra. La
 ventana pide esto último una sola vez por sí misma al abrirse (ver
-[Trabajo pendiente](#trabajo-pendiente)); por lo demás, nunca con un temporizador ni con la
-supervisión, nunca con la ventana cerrada. Las copias de otra máquina las lee DevHQ en esa máquina. DevHQ
+[Trabajo pendiente](#trabajo-pendiente)); por lo demás, nunca con la supervisión, y con la
+ventana cerrada solo en la [lectura diaria](#lectura-diaria-y-copia-para-otra-máquina), si la activas. Las copias de otra máquina las lee DevHQ en esa máquina. DevHQ
 no busca copias: lee solo las rutas que el inventario declara.
 
 **En la ventana.** Settings › This computer dice qué estación de trabajo es este equipo, desde cuándo y
@@ -577,8 +578,8 @@ la de un instante: un proceso que arranca o termina mientras se lee puede contar
 **A petición, y una vez al abrirse la ventana.** `read_installations` lee las instalaciones que se
 nombran o, sin nombrar ninguna, todas las de esta estación salvo las de aplicaciones archivadas, una
 tras otra. La ventana pide esto último una sola vez por sí misma al abrirse, después de las copias (ver
-[Trabajo pendiente](#trabajo-pendiente)); por lo demás, nunca con un temporizador ni con la
-supervisión, nunca con la ventana cerrada. Las de otra máquina las
+[Trabajo pendiente](#trabajo-pendiente)); por lo demás, nunca con la supervisión, y con la
+ventana cerrada solo en la [lectura diaria](#lectura-diaria-y-copia-para-otra-máquina), si la activas. Las de otra máquina las
 lee DevHQ en esa máquina, y sin saber qué estación de trabajo es este equipo (ver
 [Copias locales](#copias-locales)) no lee ninguna y dice por qué. Un fallo de DevHQ al leer (el lector
 no arranca, no responde en su plazo o responde algo que no se sostiene) se devuelve y no guarda nada.
@@ -687,8 +688,9 @@ pida, la ventana, la primera vez que sabe qué estación de trabajo es este equi
 con un inventario que sirve, lee una sola vez todas las copias de esta estación y después todas sus
 instalaciones, como Read all on this computer, con el mismo encierro y los mismos plazos; no lee nada si
 no hay ninguna. La ventana sigue manejable mientras tanto. Las lecturas no llevan agente, como las que
-pides tú. Después no vuelve a leer por su cuenta, y con la ventana cerrada no lee nada: una puerta con
-Read only no puede pedir lecturas, así que lo que dé dependerá de cuándo se abrió DevHQ por última vez, y
+pides tú. Después no vuelve a leer por su cuenta, y con la ventana cerrada solo lee la
+[lectura diaria](#lectura-diaria-y-copia-para-otra-máquina), si la activas: una puerta con
+Read only no puede pedir lecturas, así que lo que dé dependerá de la última vez que se leyó, y
 cada entrada dice cuándo se leyó. Un fallo de esa lectura no guarda nada y se dice en el panel.
 
 Aparte, y sin esperar a saber qué estación es este equipo, la primera vez que la ventana sirve el
@@ -859,7 +861,7 @@ repositorio declarado, su última lectura y si era de otra dirección (`movedSin
 se conservan, pero ni la ventana ni la puerta las muestran todavía.
 
 **Cuándo.** Al abrirse la ventana (ver [Trabajo pendiente](#trabajo-pendiente)) y cuando pulsas **Read
-GitHub**; nunca con la ventana cerrada ni en segundo plano. La puerta para agentes no lee GitHub, porque
+GitHub** y, si la activas, en la [lectura diaria](#lectura-diaria-y-copia-para-otra-máquina). La puerta para agentes no lee GitHub, porque
 no alcanza el token, pero sirve las lecturas guardadas en `attention`.
 
 #### Lo que la rama principal tenía después
@@ -1070,6 +1072,69 @@ de ningún sistema.
   mientras el inventario, sus respaldos y la carpeta renombrada quedan como estaban.
 - Se restauran como cualquier copia (ver [Arquitectura](#arquitectura)). La preview rechaza el
   respaldo como toda escritura y muestra una carpeta de ejemplo.
+
+### Lectura diaria y copia para otra máquina
+
+Dos modos sin ventana del mismo ejecutable: cada uno hace una cosa, una vez, y termina. Existen para que
+una copia del inventario, consultada desde otra máquina, cuente cosas recientes aunque DevHQ lleve días
+sin abrirse; la decisión y sus porqués están en [copia-para-servidor.md](copia-para-servidor.md).
+
+**`devhq --read-once`** lee una vez lo que lee la ventana al abrirse y en el mismo orden: las copias
+locales de esta estación de trabajo, sus instalaciones y los repositorios en GitHub, sin las
+aplicaciones archivadas. Son los mismos casos de uso, con los mismos lectores encerrados, los mismos
+plazos y las mismas reglas sobre rutas, y cada lectura queda en la historia como las de la ventana, con
+su hora y sin agente. No comprueba direcciones HTTP(S), no supervisa y no avisa de nada.
+
+- Con una ventana abierta sobre el inventario no lee nada, porque ya lee ella; si el sistema no sabe
+  decir si hay una, tampoco.
+- No crea, actualiza ni recupera un inventario: antes de nada lo mira como la puerta para agentes, sin
+  cambiar ningún archivo, y rechaza uno que falte, de otro esquema, que necesite recuperación o que
+  siga esperando en la ubicación anterior.
+- Lo que no has configurado (qué estación es este equipo, el token de GitHub) se dice y no es un fallo;
+  lee el resto. Un fallo de un lector o al guardar se dice, no detiene a los demás y no guarda nada.
+- Después de cada parte vacía el log del inventario, como hace la escritura de un agente y por el mismo
+  motivo: si una puerta estaba leyendo a la vez, quedaría un log que ninguna puerta acepta. Si el
+  proceso se corta a la mitad con una puerta leyendo, ese log puede quedar, y lo recupera la ventana al
+  abrirse.
+- Su código de salida es 0 si leyó lo que podía leer o había una ventana, 1 si se negó a empezar o algo
+  falló, y 2 si se le pidió mal.
+
+**En Settings › Daily reading** se activa y se quita la tarea del Programador de tareas de Windows que
+lanza esa lectura una vez al día, a las 12:00 o en cuanto pueda después si el equipo estaba apagado.
+Está apagada hasta que la activas, y solo la ventana puede hacerlo: la puerta para agentes ni la ve ni la
+cambia. La tarea se llama «DevHQ read once a day» (con «(development data)» en una compilación de
+desarrollo), corre como tú, con tus permisos normales y solo con tu sesión iniciada, no guarda ninguna
+contraseña, nunca corre dos veces a la vez y se corta a los 30 minutos.
+
+- Settings pregunta cada vez al Programador de tareas y dice lo que él tiene: activada, con su última
+  ejecución, si terminó sin fallos y la siguiente; desactivada desde la ventana del propio sistema; o
+  apuntando a otra cosa, como un DevHQ que se movió de carpeta. Solo la primera cuenta como activada, y
+  activarla de nuevo la deja apuntando a este ejecutable. Si no puede preguntar, dice que no lo sabe.
+- El desinstalador quita la tarea; una actualización la conserva. Si al instalar encima eliges
+  desinstalar antes la versión anterior, la tarea se quita y Settings lo muestra.
+- En Linux no hay tarea: Settings lo dice, y `--read-once` funciona igual lanzado a mano.
+
+**`devhq --export-copy <carpeta>`** deja en esa carpeta `devhq-copy.sqlite3`, una copia completa y
+verificada del inventario, para que otro programa la mande a donde haga falta. Es la copia de **Back up
+now** (`VACUUM INTO`, `quick_check`, versión del esquema, a disco) con estas diferencias:
+
+- No es historial: cada copia **sustituye a la anterior** en un solo paso, así que quien abre ese nombre
+  encuentra la anterior o la nueva, entera. Si algo falla antes de ese paso, la anterior queda como estaba.
+- Lee el inventario como la puerta para agentes, sin cambiar sus archivos, también con una ventana
+  abierta, y no crea, actualiza ni recupera ninguno.
+- La carpeta tiene que existir, con su ruta completa y en un disco de este equipo. Nunca es la carpeta de
+  datos de DevHQ ni una de dentro, tampoco a través de un enlace. DevHQ no abre la red ni sabe a dónde va
+  la copia después.
+- Mientras copia escribe en `devhq-copy.sqlite3.partial`, que desaparece al terminar; si el proceso se
+  cortó a la mitad, la siguiente copia lo rehace. `devhq-copy.sqlite3.lock`, vacío, se queda en la carpeta
+  e impide que dos copias se pisen. Si junto a la copia anterior hay un `-journal`, `-wal` o `-shm`, se
+  niega: SQLite se lo aplicaría a la nueva.
+- Su código de salida es 0 cuando la copia nueva tiene su nombre, 1 si no se hizo y 2 si se pidió mal.
+
+La copia lleva el inventario entero: nombres, rutas, repositorios, títulos de pull requests y las notas
+de incidencias y eventos. No lleva el token de GitHub ni qué estación es este equipo. Donde llegue, se
+consulta con `devhq --mcp --database <copia> --access read`, con un DevHQ del mismo esquema; en la copia
+sigue mandando además el acceso que elegiste en Settings: con la puerta en Off tampoco se lee allí.
 
 ### Actualizar un inventario antiguo
 
@@ -2308,7 +2373,7 @@ capabilities no conceden permisos adicionales. No se implementan autenticación,
 cuentas, cloud, sync, telemetría, automation engine, Runner ni background service. DevHQ no busca
 qué observar: nunca recorre discos, carpetas ni redes en busca de repositorios o servicios. Lee solo
 lo que el inventario nombra (la URL de una comprobación, la ruta de una copia local o de una
-instalación de esta estación de trabajo), cuando se le pide o, si es una comprobación supervisada, mientras la ventana está abierta. Leer
+instalación de esta estación de trabajo), cuando se le pide, al abrirse la ventana o en la lectura diaria que actives y, si es una comprobación supervisada, mientras la ventana está abierta. Leer
 nunca ejecuta un programa que nombre lo leído ni escribe en ello: la ruta y lo que contiene son datos no
 confiables, aunque los hayas declarado tú. Una sola lectura mira algo que el inventario no nombra: la
 de una instalación mira la lista de procesos del sistema para contar los que corren desde ese archivo,
@@ -2348,7 +2413,8 @@ y de ella guarda dos números y nada más (ver [Instalaciones](#instalaciones)).
    automatizaciones con resultado e historial, y evidencias contextualizadas.
 10. A largo plazo, una supervisión que siga con la ventana cerrada y avise de lo que necesita
     atención, hecha por DevHQ mismo y no por un agente. Contradice que DevHQ no funcione en segundo plano, así que exige revisar esa regla y
-    cuidar lo que consume.
+    cuidar lo que consume. La [lectura diaria](#lectura-diaria-y-copia-para-otra-máquina) no lo es: lee
+    una vez, termina y no avisa de nada.
 
 Estos son límites conceptuales, **no módulos vacíos ni integraciones implementadas**.
 La dirección es UI → IPC/casos de uso → dominio. SQLite conserva contexto; las credenciales no deben

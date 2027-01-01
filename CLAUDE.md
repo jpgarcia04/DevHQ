@@ -17,11 +17,12 @@ sends Codex and other agents here: keep every rule in this file and only pointer
   When a list is cut (history window, paging), the UI says where and why.
 - History is never deleted or rewritten: observations are immutable, subjects with history
   cannot be deleted, a schema change keeps every row.
-- DevHQ observes; it does not operate systems or run in the background. It holds one credential,
+- DevHQ observes; it does not operate systems or stay running in the background. It holds one credential,
   a read-only fine-grained GitHub token, and only in the system's credential store (see
   «Credentials»). It reads only what the inventory names, when asked or, for this workstation's
   local copies and installations and the repositories on GitHub, once when its window opens
-  (specification «Trabajo pendiente»),
+  (specification «Trabajo pendiente») and, only if the person turns it on, once a day without it
+  («Lectura diaria»),
   and never searches a disk or a network for things to add. Observing never gives the source a way to run code or
   change anything: a reader never runs a program the source names and never writes to it, and every
   declared path, and what it holds, is untrusted data.
@@ -344,6 +345,21 @@ system stops the reader writing, and a path a repository names for libgit2 to op
 in the data folder, beside the inventory, keyed by a machine fingerprint, never in the inventory;
 only the window chooses it. Tests build repositories with the installed `git`, without the machine's config, and
 compile the battery's marker with the toolchain's `rustc`.
+
+## Without a window
+
+`devhq --read-once` (`src-tauri/src/read_once.rs`) and `devhq --export-copy <folder>`
+(`src-tauri/src/export.rs`) each do one thing once and end (specification «Lectura diaria y copia para
+otra máquina»). Both look with `read_as_found` before anything else and never create, upgrade or recover
+an inventory. The reading uses the window's own use cases, as `Actor::Person`, reads nothing while
+`window_lock::window_open` is not a clear no, and empties the log after each part (`fold_log`), or a gate
+that was reading would leave a log every gate refuses. Never add to it what the window does not read when
+it opens, nor a check, a warning or a loop. The copy replaces the previous one in one step and never goes
+into the data folder; it opens no network, and whoever sends it is another program. The one thing DevHQ
+leaves in the system is the scheduler's task that starts the reading (`src-tauri/src/schedule.rs`), off
+until the person turns it on in Settings: only the window touches it, never the agent gate, and the
+uninstaller removes it by name. Tests use the in-memory scheduler (`schedule::tests::in_memory`); only
+`the_system_scheduler_keeps_and_removes_a_task` touches Windows' own, under a name of its own.
 
 ## Installations
 

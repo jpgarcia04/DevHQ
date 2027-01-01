@@ -1,11 +1,25 @@
 import { vi } from 'vitest'
 import type { InventoryContextValue } from './inventory-context'
-import type { AgentAccessMode } from './inventory-api'
+import type { AgentAccessMode, ScheduledReading } from './inventory-api'
 
 // Tests judge validity against a fixed clock instead of the machine's.
 export const testNow = Date.parse('2026-09-30T12:00:00Z')
 export const minutesFromNow = (minutes: number) =>
   new Date(testNow + minutes * 60_000).toISOString()
+
+/** What the system's scheduler says of the daily reading, in `state`. */
+export const dailyReading = (
+  state: ScheduledReading['state'],
+  rest: Partial<ScheduledReading> = {},
+): ScheduledReading => ({
+  state,
+  task: 'DevHQ read once a day',
+  starts: null,
+  lastRun: null,
+  lastResult: null,
+  nextRun: state === 'on' ? '2026-10-01T12:00:00' : null,
+  ...rest,
+})
 
 export function inventoryContext(
   overrides: Partial<InventoryContextValue> = {},
@@ -78,6 +92,8 @@ export function inventoryContext(
       stored: false,
       store: 'windows_credential_manager' as const,
     })),
+    scheduledReading: vi.fn(async () => dailyReading('off')),
+    setScheduledReading: vi.fn(async (on: boolean) => dailyReading(on ? 'on' : 'off')),
     saveResource: vi.fn(async () => {}),
     saveApplication: vi.fn(async () => {}),
     deleteApplication: vi.fn(async () => {}),

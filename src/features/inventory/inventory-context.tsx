@@ -10,6 +10,7 @@ import type {
   EventInput,
   EventPage,
   GithubToken,
+  ScheduledReading,
   HttpCheckInput,
   IncidentInput,
   IncidentStatusInput,
@@ -75,6 +76,9 @@ export interface InventoryContextValue {
   githubToken: () => Promise<GithubToken>
   saveGithubToken: (token: string) => Promise<GithubToken>
   removeGithubToken: () => Promise<GithubToken>
+  /** Whether the system starts DevHQ's reading once a day, and turning it on or off. */
+  scheduledReading: () => Promise<ScheduledReading>
+  setScheduledReading: (on: boolean) => Promise<ScheduledReading>
   saveResource: (input: ResourceInput) => Promise<void>
   saveApplication: (input: ApplicationInput) => Promise<void>
   deleteApplication: (id: string) => Promise<void>

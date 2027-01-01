@@ -1,0 +1,8 @@
+{
+  "state": "on",
+  "task": "DevHQ read once a day",
+  "starts": null,
+  "lastRun": "2026-01-01T12:00:03",
+  "lastResult": 0,
+  "nextRun": "2026-01-02T12:00:00"
+}

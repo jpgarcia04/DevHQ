@@ -5,6 +5,7 @@ mod backup;
 mod build_version;
 mod change_log;
 mod credentials;
+pub mod export;
 pub mod gate;
 mod github;
 mod http_check;
@@ -17,8 +18,10 @@ pub mod local_copies;
 mod location;
 mod monitor;
 mod pending;
+pub mod read_once;
 mod records;
 mod references;
+mod schedule;
 mod this_computer;
 mod upgrade;
 mod window_lock;
@@ -159,6 +162,36 @@ fn remove_github_token(
     credentials: tauri::State<'_, credentials::Credentials>,
 ) -> Result<credentials::GithubToken, inventory::ApiError> {
     credentials.remove_github()
+}
+
+/// Whether the system's scheduler starts DevHQ's reading once a day (`schedule`). It opens nothing of
+/// the inventory. Async, and on a thread of its own: the scheduler is another process to wait for.
+#[tauri::command]
+async fn scheduled_reading(
+    schedule: tauri::State<'_, Arc<schedule::Schedule>>,
+) -> Result<schedule::ScheduledReading, inventory::ApiError> {
+    let schedule = Arc::clone(&schedule);
+    on_its_own_thread(move || schedule.reading()).await
+}
+
+/// Turns that reading on, or off. Only the window can.
+#[tauri::command]
+async fn set_scheduled_reading(
+    schedule: tauri::State<'_, Arc<schedule::Schedule>>,
+    on: bool,
+) -> Result<schedule::ScheduledReading, inventory::ApiError> {
+    let schedule = Arc::clone(&schedule);
+    on_its_own_thread(move || schedule.set(on)).await
+}
+
+async fn on_its_own_thread<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, inventory::ApiError> + Send + 'static,
+) -> Result<T, inventory::ApiError> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|error| {
+            inventory::ApiError::read(format!("DevHQ could not wait for the system: {error}"))
+        })?
 }
 
 #[tauri::command]
@@ -519,6 +552,8 @@ fn commands<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         github_token,
         save_github_token,
         remove_github_token,
+        scheduled_reading,
+        set_scheduled_reading,
         read_github,
         save_resource,
         save_application,
@@ -626,6 +661,7 @@ pub fn run() {
                 manage(app, path, previous, computer, reader, installation_reader);
             // The GitHub token, in the system's credential store under this build's identifier.
             app.manage(credentials::Credentials::system());
+            app.manage(Arc::new(schedule::Schedule::system()));
             if current {
                 supervise(&monitor);
             }

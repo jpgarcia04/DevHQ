@@ -317,7 +317,7 @@ pub(crate) fn write_new(database: &Path, name: &str, bytes: &[u8]) -> Result<Pat
 }
 
 /// Reads the copy back on its own: its integrity, its schema version and what it holds.
-fn verify(copy: &Path) -> Result<(String, i64, BackupCounts), String> {
+pub(crate) fn verify(copy: &Path) -> Result<(String, i64, BackupCounts), String> {
     let unreadable = |error: rusqlite::Error| format!("The copy cannot be read back: {error}.");
     let db = Connection::open_with_flags(
         copy,

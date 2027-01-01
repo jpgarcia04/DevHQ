@@ -7,7 +7,7 @@ import { formatMoment } from '@/shared/time'
 import type { Backup, BackupFolder } from './inventory-api'
 import { InventoryContext, type InventoryContextValue } from './inventory-context'
 import { RealSettingsPage } from './real-settings-page'
-import { inventoryContext } from './test-context'
+import { dailyReading, inventoryContext } from './test-context'
 
 const folder = 'C:\\Users\\Ana Ruiz\\DevHQ'
 const database = `${folder}\\inventory.sqlite3`
@@ -590,7 +590,7 @@ describe('the GitHub token in Settings', () => {
     expect(section().getByText(/hands it to Windows Credential Manager/)).toBeInTheDocument()
     // Nothing reads it yet, and the section says so instead of promising it.
     expect(
-      section().getByText(/once when it opens and when you press Read GitHub/),
+      section().getByText(/once when it opens, when you press Read GitHub/),
     ).toBeInTheDocument()
     expect(section().getByRole('button', { name: 'Save token' })).toBeDisabled()
     expect(section().queryByRole('button', { name: 'Remove token' })).not.toBeInTheDocument()
@@ -688,5 +688,79 @@ describe('the GitHub token in Settings', () => {
       "DevHQ could not say whether a token is kept. The system's credential store refused: Access is denied.",
     )
     expect(section().queryByText('No token is kept.')).not.toBeInTheDocument()
+  })
+})
+
+describe('the daily reading in Settings', () => {
+  const section = () => within(screen.getByRole('region', { name: 'Daily reading' }))
+  const settings = (reading: ReturnType<typeof dailyReading>) =>
+    inventoryContext({ scheduledReading: vi.fn(async () => reading) })
+
+  it('is off until turned on, and can be turned off again', async () => {
+    const user = userEvent.setup()
+    const value = inventoryContext()
+    renderSettings(value)
+    expect(
+      await section().findByText('Off: DevHQ reads only while its window is open.'),
+    ).toBeInTheDocument()
+    expect(value.setScheduledReading).not.toHaveBeenCalled()
+    await user.click(section().getByRole('button', { name: 'Turn on daily reading' }))
+    expect(value.setScheduledReading).toHaveBeenLastCalledWith(true)
+    expect(await section().findByText('On.')).toBeInTheDocument()
+    expect(section().getByText('It has not run yet.')).toBeInTheDocument()
+    expect(section().getByText('1 Oct 2026, 12:00')).toBeInTheDocument()
+    await user.click(section().getByRole('button', { name: 'Turn off daily reading' }))
+    expect(value.setScheduledReading).toHaveBeenLastCalledWith(false)
+    expect(await section().findByText(/^Off:/)).toBeInTheDocument()
+  })
+
+  it('tells a run that failed from one that read everything', async () => {
+    const ran = { lastRun: '2026-09-30T12:00:03' }
+    const { unmount } = renderSettings(settings(dailyReading('on', { ...ran, lastResult: 0 })))
+    expect(await section().findByText(/it ended without a failure/)).toBeInTheDocument()
+    unmount()
+    renderSettings(settings(dailyReading('on', { ...ran, lastResult: 1 })))
+    expect(await section().findByText(/it did not read everything \(code 1\)/)).toBeInTheDocument()
+    expect(section().queryByText(/without a failure/)).not.toBeInTheDocument()
+  })
+
+  it('never says it is on when the task is disabled or starts something else', async () => {
+    const { unmount } = renderSettings(settings(dailyReading('disabled')))
+    expect(await section().findByText(/^Not running: .* is disabled/)).toBeInTheDocument()
+    expect(section().queryByText('On.')).not.toBeInTheDocument()
+    expect(section().getByRole('button', { name: 'Turn on daily reading' })).toBeEnabled()
+    unmount()
+    renderSettings(
+      settings(dailyReading('elsewhere', { starts: 'D:\\old\\devhq.exe --read-once' })),
+    )
+    expect(await section().findByText(/starts D:\\old\\devhq\.exe --read-once/)).toBeInTheDocument()
+    expect(section().queryByText('On.')).not.toBeInTheDocument()
+  })
+
+  it('offers nothing where DevHQ knows no scheduler', async () => {
+    renderSettings(settings(dailyReading('unsupported')))
+    expect(await section().findByText(/^Not available here/)).toBeInTheDocument()
+    expect(section().queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('says why the scheduler refused, and keeps what it held', async () => {
+    const user = userEvent.setup()
+    const refuse = () =>
+      vi.fn(async () => {
+        throw {
+          code: 'scheduler_error',
+          message: "The system's task scheduler refused: Access is denied.",
+        }
+      })
+    const { unmount } = renderSettings(inventoryContext({ setScheduledReading: refuse() }))
+    await user.click(await section().findByRole('button', { name: 'Turn on daily reading' }))
+    expect(await section().findByRole('alert')).toHaveTextContent('Access is denied.')
+    expect(section().getByText(/^Off:/)).toBeInTheDocument()
+    unmount()
+    renderSettings(inventoryContext({ scheduledReading: refuse() }))
+    expect(await section().findByRole('alert')).toHaveTextContent(
+      'DevHQ could not say whether its daily reading is on.',
+    )
+    expect(section().queryByText(/^Off:/)).not.toBeInTheDocument()
   })
 })

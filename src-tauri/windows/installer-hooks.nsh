@@ -10,7 +10,15 @@
 ; The template reads the box when its confirmation page is left, before Section Uninstall, and this
 ; hook runs first thing in that section, before the template deletes anything.
 
+; The reading the person may have turned on in Settings is a task of Windows' scheduler that starts the
+; executable this removes (src-tauri/src/schedule.rs): it goes too, but not in an update, which puts
+; the executable back. None there is not an error.
+
 !macro NSIS_HOOK_PREUNINSTALL
+  ${If} $UpdateMode <> 1
+    nsExec::Exec '"$SYSDIR\schtasks.exe" /Delete /F /TN "DevHQ read once a day"'
+    Pop $0
+  ${EndIf}
   ${If} $DeleteAppDataCheckboxState = 1
     ${If} ${FileExists} "$APPDATA\${BUNDLEID}\inventory.sqlite3"
     ${OrIf} ${FileExists} "$APPDATA\${BUNDLEID}\inventory.sqlite3-wal"
